@@ -432,11 +432,15 @@ extern "C"
         // When that frame is heard (output) or was captured (input), in
         // nanoseconds of maudGetHostNanoseconds' clock; 0 before the
         // stream's first callback, and always on the offline backend,
-        // whose clock is the caller's.
+        // whose clock is the caller's. A loopback's frame is heard when
+        // its device plays it: the time the device's output streams give
+        // the same sound.
         int64_t hostNanoseconds;
         // How far that time is from the callback that produced or
         // received the frame: the buffers ahead of the device and the
-        // platform's pipeline to it, with what the route adds.
+        // platform's pipeline to it, with what the route adds. Negative
+        // for a loopback whose platform hands it the mix before the
+        // device plays it, as Windows does by about 10 ms.
         int64_t latencyNanoseconds;
     } maudStreamClock;
 

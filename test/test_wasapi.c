@@ -606,6 +606,43 @@ static void TestLoopback(maudContext* context)
           "leaving the host out is not there yet");
 }
 
+// A loopback's clock gives the time its endpoint plays each frame, as the
+// endpoint's output streams do (stream.h). Windows hands a loopback the
+// mix about 10 ms before the endpoint plays it, so there its latency is
+// negative. A muted endpoint gives the loopback no tone to place, and is
+// not checked.
+static void TestLoopbackClock(maudContext* context)
+{
+    const char* loopSwitch = getenv("MAUD_WASAPI_LOOPBACK");
+    if (loopSwitch == nullptr || loopSwitch[0] == '\0')
+    {
+        return;
+    }
+    static LoopbackOnset onset;
+    maudStreamDef def = maudDefaultStreamDef();
+    def.callback = LoopbackOnsetPlay;
+    def.user = &onset;
+    maudStreamId tone = {0, 0};
+    CHECK(maudCreateStream(context, &def, &tone) == maud_success,
+          "an output for the loopback's clock");
+    // The tone starts half a second in, once both clocks run.
+    maudStreamFormat format = {0};
+    CHECK(maudStream_GetFormat(context, tone, &format) == maud_success, "its format");
+    onset.toneFrom = format.sampleRate / 2;
+    def = maudDefaultStreamDef();
+    def.direction = maud_directionLoopback;
+    def.callback = LoopbackOnsetHear;
+    def.user = &onset;
+    maudStreamId loop = {0, 0};
+    CHECK(maudCreateStream(context, &def, &loop) == maud_success, "a loopback beside it");
+    bool heard = false;
+    int64_t offset = 0;
+    CHECK(LoopbackClockOffset(context, tone, loop, &onset, Pause, &heard, &offset),
+          "both clocks run");
+    CHECK(!heard || (offset > -5000000 && offset < 5000000),
+          "the loopback's clock places the tone's start within 5 ms of the output's");
+}
+
 // A callback that stalls leaves the engine's buffer empty while the
 // stream holds the frames it fills: an underrun, counted before they are
 // released. Wine holds its buffer
@@ -1002,6 +1039,7 @@ int main(void)
     TestOutputStream(context);
     TestInputStream(context);
     TestLoopback(context);
+    TestLoopbackClock(context);
     TestVoiceInput(context);
     TestUnderrun(context);
     TestExclusive(context);
