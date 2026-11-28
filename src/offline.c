@@ -3,10 +3,14 @@
 //
 // The offline backend's scripted devices. Each call checks what the
 // host passes and then changes the device table exactly as a platform
-// report would.
+// report would. A device made to refuse streams holds every stream on
+// it as a platform that cannot reopen it does, and lets them go when it
+// takes them again; a stream that moves onto or off it, as a default
+// moves, is held or let go the same way.
 
 #include "maul-audio/offline.h"
 
+#include "clock.h"
 #include "context.h"
 #include "device.h"
 #include "follow.h"
@@ -46,6 +50,33 @@ static maudResult CheckOffline(maudContext* context)
         return maud_errorBusy;
     }
     return maud_success;
+}
+
+// Holds each stream on a refusing device as a failed reopen does, and
+// lets go one held so whose device takes it again: on another device, a
+// move has already resumed it.
+static void ApplyRefusals(maudContext* context)
+{
+    int64_t now = maudNowNanoseconds();
+    for (uint32_t i = 0; i < context->streams.capacity; ++i)
+    {
+        maudStreamSlot* slot = &context->streams.slots[i];
+        const maudStreamBinding* binding = &slot->core.binding;
+        if (!slot->live || binding->current.index1 == 0)
+        {
+            continue;
+        }
+        const maudDeviceSlot* device = maudFindDevice(context, binding->current);
+        bool refused = device != nullptr && device->refusal != maud_success;
+        if (refused && binding->suspension == maud_suspendNone)
+        {
+            maudReportReopen(context, slot, false, now);
+        }
+        else if (!refused && binding->suspension == maud_suspendPlatform)
+        {
+            maudReportReopen(context, slot, true, now);
+        }
+    }
 }
 
 MAUD_NODISCARD static bool DefValid(const maudOfflineDeviceDef* def)
@@ -89,7 +120,9 @@ maudResult maudCreateOfflineDevice(maudContext* context, const maudOfflineDevice
         .key = def->key,
         .keyLength = def->keyLength,
     };
-    return maudAddDevice(context, &spec, deviceOut);
+    result = maudAddDevice(context, &spec, deviceOut);
+    ApplyRefusals(context);
+    return result;
 }
 
 maudResult maudDestroyOfflineDevice(maudContext* context, maudDeviceId device)
@@ -105,6 +138,7 @@ maudResult maudDestroyOfflineDevice(maudContext* context, maudDeviceId device)
         return maud_errorStale;
     }
     maudRemoveDevice(context, slot);
+    ApplyRefusals(context);
     return maud_success;
 }
 
@@ -126,6 +160,31 @@ maudResult maudOfflineDevice_SetDefault(maudContext* context, maudDeviceId devic
         return maud_errorStale;
     }
     maudSetDefaultDevice(context, role, device);
+    ApplyRefusals(context);
+    return maud_success;
+}
+
+maudResult maudOfflineDevice_SetRefusal(maudContext* context, maudDeviceId device,
+                                        maudResult refusal)
+{
+    maudResult result = CheckOffline(context);
+    if (result != maud_success)
+    {
+        return result;
+    }
+    if (refusal != maud_success && refusal != maud_errorPlatform &&
+        refusal != maud_errorUnsupported)
+    {
+        maudCountMisuse(context);
+        return maud_errorInvalid;
+    }
+    maudDeviceSlot* slot = maudFindDevice(context, device);
+    if (slot == nullptr)
+    {
+        return maud_errorStale;
+    }
+    slot->refusal = refusal;
+    ApplyRefusals(context);
     return maud_success;
 }
 

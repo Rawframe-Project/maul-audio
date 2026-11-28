@@ -66,6 +66,7 @@ maudResult maudAddDevice(maudContext* context, const maudDeviceSpec* spec, maudD
         memcpy(slot->key.bytes, spec->key, spec->keyLength);
     }
     slot->key.length = (uint32_t)spec->keyLength;
+    slot->refusal = maud_success;
     slot->live = true;
     maudDeviceId id = IdOf(context, slot);
     maudDirection direction = spec->info.direction;

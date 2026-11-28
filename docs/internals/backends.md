@@ -69,7 +69,7 @@ AAudio's error callback runs on a thread of AAudio's that may not close the stre
 
 ## The offline backend
 
-The offline backend's devices are the host's ([offline.c](../../src/offline.c)); its streams render on the caller's thread (`rendersOnCaller`), in pull mode only, and it has no rate converter. It renders object streams to the caller, standing in for a platform renderer, so object streams are tested everywhere.
+The offline backend's devices are the host's ([offline.c](../../src/offline.c)); its streams render on the caller's thread (`rendersOnCaller`), in pull mode only, and it has no rate converter. It renders object streams to the caller, standing in for a platform renderer, so object streams are tested everywhere. A device the host makes refuse streams (its slot's `refusal`) refuses them in `openStream`, and holds the streams on it through `maudReportReopen`, the path a native backend's failed reopen takes, so a stream waits with `maud_suspendPlatform` and resumes exactly as on a platform; the offline backend tries it again only when the refusal is cleared or the stream moves, where a native backend retries on growing waits.
 
 ## Private backends
 
