@@ -512,13 +512,14 @@ static inline bool PlayedAt(const maudContext* context, maudStreamId stream, dou
 
 // Runs an output and a loopback a test made on one device, their
 // callbacks LoopbackOnsetPlay and LoopbackOnsetHear on onset, until the
-// loopback has heard a second and a half of the tone, polling through
-// the test's own pause and taking the context's records meanwhile, and
-// destroys both. Gives how far the loopback's time for the tone's start
-// is from the output's, in nanoseconds, and prints both clocks. False
-// when a stream fails or has no clock; *heardOut is false when the
-// loopback heard no tone, or one too quiet to place (*offsetOut is then
-// 0).
+// loopback has heard half a second of the tone, polling through the
+// test's own pause and taking the context's records meanwhile, and
+// destroys both. The clocks are read then, soon after the tone starts,
+// so that a stall on a loaded machine has little time to come between.
+// Gives how far the loopback's time for the tone's start is from the
+// output's, in nanoseconds, and prints both clocks. False when a stream
+// fails or has no clock; *heardOut is false when the loopback heard no
+// tone, or one too quiet to place (*offsetOut is then 0).
 static inline bool LoopbackClockOffset(maudContext* context, maudStreamId output,
                                        maudStreamId loopback, LoopbackOnset* onset,
                                        void (*pause)(int milliseconds), bool* heardOut,
@@ -530,9 +531,9 @@ static inline bool LoopbackClockOffset(maudContext* context, maudStreamId output
     bool started = maudStream_GetFormat(context, loopback, &format) == maud_success &&
                    maudStream_Start(context, loopback) == maud_success &&
                    maudStream_Start(context, output) == maud_success;
-    // The loopback's frames up to a second and a half into the tone,
-    // counted as if both streams started together, and at most 4 s.
-    uint64_t wanted = onset->toneFrom + 2 * (uint64_t)format.sampleRate;
+    // The loopback's frames up to half a second into the tone, counted
+    // as if both streams started together, and at most 4 s.
+    uint64_t wanted = onset->toneFrom + (uint64_t)format.sampleRate / 2;
     wanted = wanted > (uint64_t)format.sampleRate * 4 ? (uint64_t)format.sampleRate * 4 : wanted;
     for (int waited = 0;
          started && atomic_load_explicit(&onset->heardFrames, memory_order_acquire) < wanted;

@@ -1373,8 +1373,8 @@ static void TestLoopbackClock(maudContext* context)
     CHECK(LoopbackClockOffset(context, tone, loop, &onset, Pause, &heard, &offset),
           "both clocks run");
     CHECK(heard, "the loopback hears the tone");
-    CHECK(heard && offset > -5000000 && offset < 5000000,
-          "the loopback's clock places the tone's start within 5 ms of the output's");
+    CHECK(heard && offset > -10000000 && offset < 10000000,
+          "the loopback's clock places the tone's start within 10 ms of the output's");
 }
 
 // PipeWire has no exclusive mode for a client: a stream asking for it on

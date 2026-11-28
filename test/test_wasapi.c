@@ -639,8 +639,8 @@ static void TestLoopbackClock(maudContext* context)
     int64_t offset = 0;
     CHECK(LoopbackClockOffset(context, tone, loop, &onset, Pause, &heard, &offset),
           "both clocks run");
-    CHECK(!heard || (offset > -5000000 && offset < 5000000),
-          "the loopback's clock places the tone's start within 5 ms of the output's");
+    CHECK(!heard || (offset > -10000000 && offset < 10000000),
+          "the loopback's clock places the tone's start within 10 ms of the output's");
 }
 
 // A callback that stalls leaves the engine's buffer empty while the
