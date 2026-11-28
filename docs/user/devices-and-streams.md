@@ -160,6 +160,8 @@ Each change of state posts `maud_notifyStreamSuspended` or `maud_notifyStreamRes
 
 `maudStream_GetPosition` counts the frames a stream has moved. `maudStream_GetClock` maps one of them to the host clock (`maudGetHostNanoseconds`) with the latency between the callback and the device, as the platform last reported it at a callback; a frame's time follows at the stream's rate. Use it to line audio up with video or input. On the offline backend the host time is 0, since the caller's clock is the only one.
 
+A loopback stream's clock gives the time its device plays each frame, the time the device's output streams give the same sound, which is what lines it up with a microphone's capture. Its latency is the time from its callback to that moment, and is negative where the platform hands over the mix before the device plays it: on Windows by about 10 ms. Through PipeWire's PulseAudio server, the PulseAudio backend's loopback clock reads about 33 ms late for now (#408); PipeWire's own backend does not.
+
 ## Capture, duplex and loopback
 
 - **Input** streams deliver frames in `block->input`. An input or duplex stream may ask for the platform's voice processing (`def.voice`); the status says which parts the platform reports active, since platforms ignore requests. See [Voice processing](voice-processing.md).

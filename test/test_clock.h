@@ -9,10 +9,15 @@
 
 #include "test_harness.h"
 
+#include "maul-audio/notification.h"
 #include "maul-audio/stream.h"
 
+#include <math.h>
+#include <stdatomic.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 // The most latency a sound clock reports, in nanoseconds; a test may set
 // it before including this header.
@@ -356,6 +361,234 @@ static inline bool RateHolds(ClockRate measured, double expected)
         PrintRateWindows(&measured);
     }
     return holds;
+}
+
+// A loopback's clock against its device's output: an output stream plays
+// silence and then, from a known frame, a 1 kHz tone, and a loopback on
+// the same device finds where the tone starts. Both clocks give the time
+// that frame is played, which must agree. The loopback takes the tone's
+// 1 kHz part of each millisecond, so that other programs' sound on a
+// desktop's endpoint does not move the onset found.
+#define LOOPBACK_ONSET_BINS 4000
+typedef struct LoopbackOnset
+{
+    // The output's frame the tone starts at, set before either stream
+    // starts.
+    uint64_t toneFrom;
+    // The loopback's 1 kHz part of each millisecond of its frames, as the
+    // sums of its products with a cosine and a sine.
+    float inPhase[LOOPBACK_ONSET_BINS];
+    float quadrature[LOOPBACK_ONSET_BINS];
+    // The loopback's frames so far.
+    _Atomic(uint64_t) heardFrames;
+} LoopbackOnset;
+
+// The output's callback: silence before toneFrom, a 1 kHz tone at 0.5
+// from it.
+static inline void LoopbackOnsetPlay(const maudStreamBlock* block, void* user)
+{
+    const LoopbackOnset* onset = user;
+    uint32_t channels = maudGetLayoutChannelCount(block->layout);
+    for (uint32_t i = 0; i < block->frameCount; ++i)
+    {
+        uint64_t frame = block->position + i;
+        if (frame < onset->toneFrom)
+        {
+            continue;
+        }
+        double t = (double)(frame - onset->toneFrom) / (double)block->sampleRate;
+        float sample = (float)(0.5 * cos(6.283185307179586 * 1000.0 * t));
+        for (uint32_t c = 0; c < channels; ++c)
+        {
+            block->output[i * channels + c] = sample;
+        }
+    }
+}
+
+// The loopback's callback: adds each frame's first channel to its
+// millisecond's 1 kHz sums.
+static inline void LoopbackOnsetHear(const maudStreamBlock* block, void* user)
+{
+    LoopbackOnset* onset = user;
+    if (block->input == nullptr)
+    {
+        return;
+    }
+    uint32_t channels = maudGetLayoutChannelCount(block->layout);
+    for (uint32_t i = 0; i < block->frameCount; ++i)
+    {
+        uint64_t frame = block->position + i;
+        uint64_t bin = frame * 1000 / block->sampleRate;
+        if (bin >= LOOPBACK_ONSET_BINS)
+        {
+            break;
+        }
+        double phase = 6.283185307179586 * 1000.0 * (double)frame / (double)block->sampleRate;
+        float sample = block->input[i * channels];
+        onset->inPhase[bin] += sample * (float)cos(phase);
+        onset->quadrature[bin] += sample * (float)sin(phase);
+    }
+    atomic_store_explicit(&onset->heardFrames, block->position + block->frameCount,
+                          memory_order_release);
+}
+
+static inline int CompareFloats(const void* a, const void* b)
+{
+    float x = *(const float*)a;
+    float y = *(const float*)b;
+    return (x > y) - (x < y);
+}
+
+// Where the loopback heard the tone start, as its frame, from the sums of
+// its first frames (its callback no longer running), and the tone's
+// level: the median 1 kHz level of the last quarter of its milliseconds.
+// The start is the first of five milliseconds in a row above half that
+// level, taken at its middle, half a millisecond at most from the start.
+// False when no such millisecond came, or the level is under 0.001 (a
+// muted endpoint).
+static inline bool LoopbackOnsetFind(const LoopbackOnset* onset, uint32_t rate, uint64_t frames,
+                                     double* frameOut, double* levelOut)
+{
+    static float levels[LOOPBACK_ONSET_BINS];
+    static float sorted[LOOPBACK_ONSET_BINS];
+    uint64_t bins = frames * 1000 / rate;
+    // The last millisecond may be partly summed.
+    bins = bins > LOOPBACK_ONSET_BINS ? LOOPBACK_ONSET_BINS : bins;
+    if (bins < 8)
+    {
+        return false;
+    }
+    bins -= 1;
+    float per = (float)rate / 1000.0f;
+    for (uint64_t b = 0; b < bins; ++b)
+    {
+        float i = onset->inPhase[b];
+        float q = onset->quadrature[b];
+        levels[b] = 2.0f * sqrtf(i * i + q * q) / per;
+    }
+    uint64_t quarter = bins / 4;
+    memcpy(sorted, levels + bins - quarter, quarter * sizeof(float));
+    qsort(sorted, quarter, sizeof(float), CompareFloats);
+    float level = sorted[quarter / 2];
+    *levelOut = (double)level;
+    if (level < 0.001f)
+    {
+        return false;
+    }
+    for (uint64_t b = 0; b + 5 <= bins; ++b)
+    {
+        bool loud = true;
+        for (uint64_t k = b; k < b + 5; ++k)
+        {
+            loud = loud && levels[k] > level / 2.0f;
+        }
+        if (loud)
+        {
+            *frameOut = ((double)b + 0.5) * (double)rate / 1000.0;
+            return true;
+        }
+    }
+    return false;
+}
+
+// The time a stream's clock gives its frame at position, through the
+// clock's rate; false when the stream has no clock yet.
+static inline bool PlayedAt(const maudContext* context, maudStreamId stream, double position,
+                            int64_t* hostOut, int64_t* latencyOut)
+{
+    maudStreamFormat format = {0};
+    maudStreamClock clock = {0};
+    if (maudStream_GetFormat(context, stream, &format) != maud_success ||
+        maudStream_GetClock(context, stream, &clock) != maud_success ||
+        clock.hostNanoseconds == 0 || format.sampleRate == 0)
+    {
+        return false;
+    }
+    double frames = position - (double)clock.position;
+    *hostOut = clock.hostNanoseconds + (int64_t)(frames * 1e9 / (double)format.sampleRate);
+    *latencyOut = clock.latencyNanoseconds;
+    return true;
+}
+
+// Runs an output and a loopback a test made on one device, their
+// callbacks LoopbackOnsetPlay and LoopbackOnsetHear on onset, until the
+// loopback has heard half a second of the tone, polling through the
+// test's own pause and taking the context's records meanwhile, and
+// destroys both. The clocks are read then, soon after the tone starts,
+// so that a stall on a loaded machine has little time to come between.
+// Gives how far the loopback's time for the tone's start is from the
+// output's, in nanoseconds, and prints both clocks. False when a stream
+// fails or has no clock; *heardOut is false when the loopback heard no
+// tone, or one too quiet to place (*offsetOut is then 0).
+static inline bool LoopbackClockOffset(maudContext* context, maudStreamId output,
+                                       maudStreamId loopback, LoopbackOnset* onset,
+                                       void (*pause)(int milliseconds), bool* heardOut,
+                                       int64_t* offsetOut)
+{
+    *heardOut = false;
+    *offsetOut = 0;
+    maudStreamFormat format = {0};
+    bool started = maudStream_GetFormat(context, loopback, &format) == maud_success &&
+                   maudStream_Start(context, loopback) == maud_success &&
+                   maudStream_Start(context, output) == maud_success;
+    // The loopback's frames up to half a second into the tone, counted
+    // as if both streams started together, and at most 4 s.
+    uint64_t wanted = onset->toneFrom + (uint64_t)format.sampleRate / 2;
+    wanted = wanted > (uint64_t)format.sampleRate * 4 ? (uint64_t)format.sampleRate * 4 : wanted;
+    for (int waited = 0;
+         started && atomic_load_explicit(&onset->heardFrames, memory_order_acquire) < wanted;
+         waited += 10)
+    {
+        if (waited >= 5000)
+        {
+            printf("waited 5000 ms for the loopback to hear the tone: %llu of %llu "
+                   "frames\n",
+                   (unsigned long long)atomic_load(&onset->heardFrames),
+                   (unsigned long long)wanted);
+            break;
+        }
+        // The context's records are taken as a host's loop would, which
+        // a backend connects its streams on.
+        maudNotification ignored;
+        while (maudContext_NextNotification(context, &ignored) == maud_success)
+        {
+        }
+        // hygiene: polls the loopback's progress every 10 ms
+        pause(10);
+    }
+    int64_t played = 0;
+    int64_t heard = 0;
+    int64_t outputLatency = 0;
+    int64_t loopbackLatency = 0;
+    bool clocked = started &&
+                   PlayedAt(context, output, (double)onset->toneFrom, &played, &outputLatency) &&
+                   PlayedAt(context, loopback, 0.0, &heard, &loopbackLatency);
+    bool destroyed = maudDestroyStream(context, output) == maud_success &&
+                     maudDestroyStream(context, loopback) == maud_success;
+    if (!clocked || !destroyed)
+    {
+        return false;
+    }
+    // Both clocks were read once the loopback had its second; its first
+    // frame's time maps on to the frame where it heard the tone start.
+    double at = 0.0;
+    double level = 0.0;
+    uint64_t frames = atomic_load_explicit(&onset->heardFrames, memory_order_acquire);
+    if (!LoopbackOnsetFind(onset, format.sampleRate, frames, &at, &level))
+    {
+        printf("loopback clock: no tone placed (its level %.4f); latencies %.1f ms (output), "
+               "%.1f ms (loopback)\n",
+               level, (double)outputLatency / 1e6, (double)loopbackLatency / 1e6);
+        return true;
+    }
+    heard += (int64_t)(at * 1e9 / (double)format.sampleRate);
+    *heardOut = true;
+    *offsetOut = heard - played;
+    printf("loopback clock: the tone starts %+.2f ms off the output's time by the loopback's, at "
+           "level %.3f; latencies %.1f ms (output), %.1f ms (loopback)\n",
+           (double)*offsetOut / 1e6, level, (double)outputLatency / 1e6,
+           (double)loopbackLatency / 1e6);
+    return true;
 }
 
 // A suite's exit status: 1 after a failure. A suite without one whose

@@ -1347,6 +1347,36 @@ static void TestLoopback(maudContext* context, Helper* helper)
           "PipeWire cannot leave the host out");
 }
 
+// A loopback's clock gives the time its sink plays each frame, as the
+// sink's output streams do (stream.h): the tone an output starts on the
+// test sink starts at the same time by both clocks.
+static void TestLoopbackClock(maudContext* context)
+{
+    static LoopbackOnset onset;
+    maudStreamDef def = maudDefaultStreamDef();
+    CHECK(FindByKey(context, maud_directionOutput, "maud-test-sink", &def.device), "the test sink");
+    def.callback = LoopbackOnsetPlay;
+    def.user = &onset;
+    maudStreamId tone = {0, 0};
+    CHECK(maudCreateStream(context, &def, &tone) == maud_success,
+          "an output for the loopback's clock");
+    // The tone starts half a second in, once both clocks run.
+    maudStreamFormat format = {0};
+    CHECK(maudStream_GetFormat(context, tone, &format) == maud_success, "its format");
+    onset.toneFrom = format.sampleRate / 2;
+    def.direction = maud_directionLoopback;
+    def.callback = LoopbackOnsetHear;
+    maudStreamId loop = {0, 0};
+    CHECK(maudCreateStream(context, &def, &loop) == maud_success, "a loopback beside it");
+    bool heard = false;
+    int64_t offset = 0;
+    CHECK(LoopbackClockOffset(context, tone, loop, &onset, Pause, &heard, &offset),
+          "both clocks run");
+    CHECK(heard, "the loopback hears the tone");
+    CHECK(heard && offset > -10000000 && offset < 10000000,
+          "the loopback's clock places the tone's start within 10 ms of the output's");
+}
+
 // PipeWire has no exclusive mode for a client: a stream asking for it on
 // the default output device is refused, not shared.
 static void TestExclusiveRefused(maudContext* context)
@@ -1515,6 +1545,7 @@ int main(int argc, char** argv)
     TestMark(context);
     TestOutputStream(context);
     TestInputStream(context);
+    TestLoopbackClock(context);
     TestDuplexStream(context);
     TestXruns(context);
     TestExclusiveRefused(context);
