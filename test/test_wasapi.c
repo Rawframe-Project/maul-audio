@@ -499,8 +499,10 @@ static void TestInputStream(maudContext* context)
     CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
 }
 
-// The default render endpoint's volume as a gain, and whether it is
-// muted; false when it cannot be read.
+// What the default render endpoint's volume and mute do to its mix,
+// which a loopback hears: a volume applied in software as its gain, 1
+// where the device applies it in hardware, after the mix; muted only
+// where the mute is software too. False when they cannot be read.
 static bool EndpointGain(float* gainOut, bool* mutedOut)
 {
     IMMDeviceEnumerator* enumerator = nullptr;
@@ -508,6 +510,7 @@ static bool EndpointGain(float* gainOut, bool* mutedOut)
     IAudioEndpointVolume* volume = nullptr;
     float decibels = 0.0f;
     BOOL muted = FALSE;
+    DWORD hardware = 0;
     bool read = SUCCEEDED(CoCreateInstance(&s_clsidEnumerator, nullptr, CLSCTX_ALL,
                                            &s_iidEnumerator, (void**)&enumerator)) &&
                 SUCCEEDED(IMMDeviceEnumerator_GetDefaultAudioEndpoint(enumerator, eRender, eConsole,
@@ -515,7 +518,8 @@ static bool EndpointGain(float* gainOut, bool* mutedOut)
                 SUCCEEDED(IMMDevice_Activate(device, &s_iidEndpointVolume, CLSCTX_ALL, nullptr,
                                              (void**)&volume)) &&
                 SUCCEEDED(IAudioEndpointVolume_GetMasterVolumeLevel(volume, &decibels)) &&
-                SUCCEEDED(IAudioEndpointVolume_GetMute(volume, &muted));
+                SUCCEEDED(IAudioEndpointVolume_GetMute(volume, &muted)) &&
+                SUCCEEDED(IAudioEndpointVolume_QueryHardwareSupport(volume, &hardware));
     if (volume != nullptr)
     {
         IAudioEndpointVolume_Release(volume);
@@ -528,8 +532,9 @@ static bool EndpointGain(float* gainOut, bool* mutedOut)
     {
         IMMDeviceEnumerator_Release(enumerator);
     }
-    *gainOut = powf(10.0f, decibels / 20.0f);
-    *mutedOut = muted != FALSE;
+    *gainOut =
+        (hardware & ENDPOINT_HARDWARE_SUPPORT_VOLUME) != 0 ? 1.0f : powf(10.0f, decibels / 20.0f);
+    *mutedOut = muted != FALSE && (hardware & ENDPOINT_HARDWARE_SUPPORT_MUTE) == 0;
     return read;
 }
 
@@ -537,9 +542,11 @@ static bool EndpointGain(float* gainOut, bool* mutedOut)
 static bool UnderWine(void);
 
 // A loopback stream on the default endpoint captures the tone an output
-// stream plays there. Windows captures the endpoint's mix after its
-// volume, so there the tone's level is expected scaled by it, and a
-// muted endpoint's is not checked; Wine captures it whole. Wine before 9.12 has no loopback, so
+// stream plays there. Windows captures the endpoint's mix after a
+// volume it applies in software, so there the tone's level is expected
+// scaled by it, and a software mute's is not checked; a volume the
+// device applies in hardware comes after the mix. Wine captures it
+// whole. Wine before 9.12 has no loopback, so
 // this runs only with MAUD_WASAPI_LOOPBACK set, as the gate does under a Wine that has it.
 static void TestLoopback(maudContext* context)
 {
