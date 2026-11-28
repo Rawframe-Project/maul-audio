@@ -27,6 +27,7 @@
 #include "maul-audio/objects.h"
 #include "maul-audio/stream.h"
 
+#include <endpointvolume.h>
 #include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -37,6 +38,8 @@ static const GUID s_clsidEnumerator = {
     0xBCDE0395, 0xE52F, 0x467C, {0x8E, 0x3D, 0xC4, 0x57, 0x92, 0x91, 0x69, 0x2E}};
 static const GUID s_iidEnumerator = {
     0xA95664D2, 0x9614, 0x4F35, {0xA7, 0x46, 0xDE, 0x8D, 0xB6, 0x36, 0x17, 0xE6}};
+static const GUID s_iidEndpointVolume = {
+    0x5CDF2C82, 0x841E, 0x4546, {0x97, 0x22, 0x0C, 0xF7, 0x40, 0x78, 0x22, 0x9A}};
 static const PROPERTYKEY s_otherKey = {
     {0x12345678, 0x1234, 0x1234, {0x12, 0x34, 0x12, 0x34, 0x12, 0x34, 0x12, 0x34}}, 1};
 static const PROPERTYKEY s_formatKey = {
@@ -496,10 +499,55 @@ static void TestInputStream(maudContext* context)
     CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
 }
 
+// What the default render endpoint's volume and mute do to its mix,
+// which a loopback hears: a volume applied in software as its gain, 1
+// where the device applies it in hardware, after the mix; muted only
+// where the mute is software too. False when they cannot be read.
+static bool EndpointGain(float* gainOut, bool* mutedOut)
+{
+    IMMDeviceEnumerator* enumerator = nullptr;
+    IMMDevice* device = nullptr;
+    IAudioEndpointVolume* volume = nullptr;
+    float decibels = 0.0f;
+    BOOL muted = FALSE;
+    DWORD hardware = 0;
+    bool read = SUCCEEDED(CoCreateInstance(&s_clsidEnumerator, nullptr, CLSCTX_ALL,
+                                           &s_iidEnumerator, (void**)&enumerator)) &&
+                SUCCEEDED(IMMDeviceEnumerator_GetDefaultAudioEndpoint(enumerator, eRender, eConsole,
+                                                                      &device)) &&
+                SUCCEEDED(IMMDevice_Activate(device, &s_iidEndpointVolume, CLSCTX_ALL, nullptr,
+                                             (void**)&volume)) &&
+                SUCCEEDED(IAudioEndpointVolume_GetMasterVolumeLevel(volume, &decibels)) &&
+                SUCCEEDED(IAudioEndpointVolume_GetMute(volume, &muted)) &&
+                SUCCEEDED(IAudioEndpointVolume_QueryHardwareSupport(volume, &hardware));
+    if (volume != nullptr)
+    {
+        IAudioEndpointVolume_Release(volume);
+    }
+    if (device != nullptr)
+    {
+        IMMDevice_Release(device);
+    }
+    if (enumerator != nullptr)
+    {
+        IMMDeviceEnumerator_Release(enumerator);
+    }
+    *gainOut =
+        (hardware & ENDPOINT_HARDWARE_SUPPORT_VOLUME) != 0 ? 1.0f : powf(10.0f, decibels / 20.0f);
+    *mutedOut = muted != FALSE && (hardware & ENDPOINT_HARDWARE_SUPPORT_MUTE) == 0;
+    return read;
+}
+
+// Wine's ntdll exports wine_get_version; Windows' does not.
+static bool UnderWine(void);
+
 // A loopback stream on the default endpoint captures the tone an output
-// stream plays there. Wine before 9.12 has no loopback, so this runs
-// only with MAUD_WASAPI_LOOPBACK set, as the gate does under a Wine that
-// has it.
+// stream plays there. Windows captures the endpoint's mix after a
+// volume it applies in software, so there the tone's level is expected
+// scaled by it, and a software mute's is not checked; a volume the
+// device applies in hardware comes after the mix. Wine captures it
+// whole. Wine before 9.12 has no loopback, so
+// this runs only with MAUD_WASAPI_LOOPBACK set, as the gate does under a Wine that has it.
 static void TestLoopback(maudContext* context)
 {
     const char* loopSwitch = getenv("MAUD_WASAPI_LOOPBACK");
@@ -517,9 +565,24 @@ static void TestLoopback(maudContext* context)
     CHECK(maudStream_Start(context, tone) == maud_success &&
               maudStream_Start(context, loop) == maud_success,
           "a tone and a loopback on the default endpoint");
-    POLL_UNTIL(3000, "the loopback to hear the tone", (void)0, atomic_load(&heard.peak) >= 400);
-    CHECK(atomic_load(&heard.peak) >= 400 && atomic_load(&heard.peak) <= 600,
-          "the loopback captures the tone");
+    // The tone plays at 0.5, 500 thousandths.
+    float gain = 1.0f;
+    bool muted = false;
+    if (!UnderWine() && !EndpointGain(&gain, &muted))
+    {
+        printf("the endpoint's volume could not be read; the tone's level is taken whole\n");
+        gain = 1.0f;
+        muted = false;
+    }
+    unsigned expected = (unsigned)(500.0f * gain + 0.5f);
+    unsigned low = expected * 8 / 10;
+    unsigned high = expected * 12 / 10 + 10;
+    POLL_UNTIL(3000, "the loopback to hear the tone", (void)0,
+               muted || atomic_load(&heard.peak) >= low);
+    printf("loopback: peak %u for the tone, expected %u at the endpoint's gain %.3f%s\n",
+           atomic_load(&heard.peak), expected, (double)gain, muted ? ", muted" : "");
+    CHECK(muted || (atomic_load(&heard.peak) >= low && atomic_load(&heard.peak) <= high),
+          "the loopback captures the tone at the endpoint's volume");
     CHECK(atomic_load(&heard.withInput) == atomic_load(&heard.count) &&
               atomic_load(&heard.wrongSize) == 0,
           "as input, in whole periods");
@@ -542,9 +605,6 @@ static void TestLoopback(maudContext* context)
     CHECK(maudCreateStream(context, &def, &loop) == maud_errorUnsupported,
           "leaving the host out is not there yet");
 }
-
-// Wine's ntdll exports wine_get_version; Windows' does not.
-static bool UnderWine(void);
 
 // A callback that stalls leaves the engine's buffer empty while the
 // stream holds the frames it fills: an underrun, counted before they are
