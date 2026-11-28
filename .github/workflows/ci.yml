@@ -43,7 +43,7 @@ env:
 jobs:
   # Whether anything beyond documentation changed; the builds skip when not.
   changes:
-    uses: Rawframe-Project/.github/.github/workflows/changes.yml@d8742259cb7ede326cb9aba0b5d25e9ce8149b66 # v0.0.59
+    uses: Rawframe-Project/.github/.github/workflows/changes.yml@45596595d64ad77c8f4b42af42f4ebe712682f0f # v0.0.62
     permissions:
       pull-requests: read
 
@@ -58,12 +58,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: Rawframe-Project/.github/.github/actions/docs-check@d8742259cb7ede326cb9aba0b5d25e9ce8149b66 # v0.0.59
+      - uses: Rawframe-Project/.github/.github/actions/docs-check@45596595d64ad77c8f4b42af42f4ebe712682f0f # v0.0.62
         with:
           exclude: data/hrtf/apache-2.0
 
   zizmor:
-    uses: Rawframe-Project/.github/.github/workflows/zizmor.yml@d8742259cb7ede326cb9aba0b5d25e9ce8149b66 # v0.0.59
+    uses: Rawframe-Project/.github/.github/workflows/zizmor.yml@45596595d64ad77c8f4b42af42f4ebe712682f0f # v0.0.62
     permissions:
       contents: read
 
@@ -75,7 +75,7 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    container: ghcr.io/rawframe-project/ci-cpp:2026.10.7@sha256:08c846597243dc000c83d6c008d078a8c3fabf8633d83963d46c0e6d02c2577e
+    container: ghcr.io/rawframe-project/ci-cpp:2026.11.28@sha256:520083ea5bca308d4a29af7af7d14231d666b1bebbecec307086b548251ce61a
     permissions:
       contents: read
     steps:
@@ -171,7 +171,7 @@ jobs:
           - { preset: linux-private-backend }
           - { preset: macos-clang, runner: macos-15, setup: tools/ci_blackhole.sh }
           - { preset: windows-clang-cl, runner: windows-2025 }
-    uses: Rawframe-Project/.github/.github/workflows/cpp.yml@d8742259cb7ede326cb9aba0b5d25e9ce8149b66 # v0.0.59
+    uses: Rawframe-Project/.github/.github/workflows/cpp.yml@45596595d64ad77c8f4b42af42f4ebe712682f0f # v0.0.62
     permissions:
       contents: read
     with:
@@ -195,7 +195,7 @@ jobs:
           - { preset: linux-gcc-14, runner: ubuntu-24.04-arm }
           - { preset: macos-clang-asan, runner: macos-15, setup: tools/ci_blackhole.sh }
           - { preset: macos-clang-tsan, runner: macos-15, setup: tools/ci_blackhole.sh }
-    uses: Rawframe-Project/.github/.github/workflows/cpp.yml@d8742259cb7ede326cb9aba0b5d25e9ce8149b66 # v0.0.59
+    uses: Rawframe-Project/.github/.github/workflows/cpp.yml@45596595d64ad77c8f4b42af42f4ebe712682f0f # v0.0.62
     permissions:
       contents: read
     with:
@@ -215,7 +215,7 @@ jobs:
     if: github.event_name == 'schedule' || inputs.nightly
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/rawframe-project/ci-cpp:2026.10.7@sha256:08c846597243dc000c83d6c008d078a8c3fabf8633d83963d46c0e6d02c2577e
+      image: ghcr.io/rawframe-project/ci-cpp:2026.11.28@sha256:520083ea5bca308d4a29af7af7d14231d666b1bebbecec307086b548251ce61a
       # An init reaps the daemons the sound-server fixture stops.
       options: --init
     timeout-minutes: 60
@@ -281,7 +281,7 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.nightly) && 25 || 15 }}
-    container: ghcr.io/rawframe-project/ci-cpp:2026.10.7@sha256:08c846597243dc000c83d6c008d078a8c3fabf8633d83963d46c0e6d02c2577e
+    container: ghcr.io/rawframe-project/ci-cpp:2026.11.28@sha256:520083ea5bca308d4a29af7af7d14231d666b1bebbecec307086b548251ce61a
     permissions:
       contents: read
     strategy:
@@ -318,6 +318,17 @@ jobs:
             "out/corpus/$TARGET" || status=$?
           cat out/fuzz-reports/*.txt 2>/dev/null || true
           exit "$status"
+      # A finding's files and log, sealed to the maintainers' key by
+      # tools/fuzz_target.sh, so that it can be replayed; the public log
+      # shows none of them.
+      - name: Sealed findings
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-sealed-${{ matrix.target }}
+          path: out/fuzz-sealed/
+          retention-days: 7
+          if-no-files-found: ignore
       # Both run only after a run with no finding: a finding's input never
       # reaches the cache.
       # tools/fuzz_target.sh --merge prints no log and fails when the
@@ -352,7 +363,7 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/rawframe-project/ci-cpp:2026.10.7@sha256:08c846597243dc000c83d6c008d078a8c3fabf8633d83963d46c0e6d02c2577e
+      image: ghcr.io/rawframe-project/ci-cpp:2026.11.28@sha256:520083ea5bca308d4a29af7af7d14231d666b1bebbecec307086b548251ce61a
       # Chrome keeps its shared memory in /dev/shm, 64 MB in a container;
       # an init reaps the daemons the sound-server fixture stops.
       options: --init --shm-size=2g
@@ -676,7 +687,7 @@ jobs:
   prune-caches:
     needs: [build, extended, fuzz, android-emulator]
     if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    uses: Rawframe-Project/.github/.github/workflows/cache-prune.yml@d8742259cb7ede326cb9aba0b5d25e9ce8149b66 # v0.0.59
+    uses: Rawframe-Project/.github/.github/workflows/cache-prune.yml@45596595d64ad77c8f4b42af42f4ebe712682f0f # v0.0.62
     permissions:
       actions: write
 
