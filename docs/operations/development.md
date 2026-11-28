@@ -97,4 +97,4 @@ tools/fuzz_seeds.sh out/corpus
 ./out/fuzz/fuzz_bake -max_total_time=60 out/corpus/fuzz_bake
 ```
 
-To grow a corpus, run a target on a copy of its directory, then merge back what reaches new code: `fuzz_bake -set_cover_merge=1 test/corpus/fuzz_bake grown/`. A crash becomes a test in its module's suite with the minimized input.
+To grow a corpus, run a target on a copy of its directory, then merge back what reaches new code: `fuzz_bake -set_cover_merge=1 test/corpus/fuzz_bake grown/`. A crash becomes a test in its module's suite with the minimized input. A finding in CI is uploaded only sealed, as the artifact `fuzz-sealed-<target>`; a maintainer opens it with the private key, `age -d -i KEY NAME.tar.age | tar -xf -`, and replays the input it holds.

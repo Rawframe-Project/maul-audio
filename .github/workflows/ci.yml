@@ -235,9 +235,11 @@ jobs:
       # hung suite times out as a known flake instead of running the job out
       # of time; a lost label fails the night.
       - name: Quarantined suites
+        id: quarantined
         run: tools/run_quarantine.sh out/linux-quarantine -j 4 --no-tests=error
+      # A quarantined flake passes the step but keeps its logs.
       - name: Test logs
-        if: failure()
+        if: failure() || steps.quarantined.outputs.failed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: logs-linux-quarantine
@@ -311,7 +313,7 @@ jobs:
         run: |
           tools/fuzz_seeds.sh out/corpus
           # tools/fuzz_target.sh reports a finding without its input, and
-          # keeps the input and the log on the runner.
+          # lets the input and the log leave the runner only sealed.
           rm -rf out/fuzz-reports
           status=0
           tools/fuzz_target.sh "out/fuzz/$TARGET" -max_total_time="$FUZZ_SECONDS" \
@@ -398,10 +400,12 @@ jobs:
       # A quarantined page's failure is a known flake, reported in the
       # job summary; a skip, a sanitizer report or a crash fails the step.
       - name: Quarantined pages
+        id: quarantined
         if: github.event_name == 'schedule' || inputs.nightly
         run: tools/run_quarantine.sh out/web-emscripten --no-tests=error
+      # A quarantined flake passes the step but keeps its logs.
       - name: Test logs
-        if: failure()
+        if: failure() || steps.quarantined.outputs.failed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: logs-web-emscripten
@@ -587,10 +591,12 @@ jobs:
       # job summary; a skip, a sanitizer report or a crash fails the step.
       # It runs after the stall verdict, which reads the suites' log.
       - name: Quarantined tests
+        id: quarantined
         if: github.event_name == 'schedule' || inputs.nightly
         run: tools/run_quarantine.sh out/android-emulator --no-tests=error
+      # A quarantined flake passes the step but keeps its logs.
       - name: Test logs
-        if: failure()
+        if: failure() || steps.quarantined.outputs.failed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: logs-android-emulator
