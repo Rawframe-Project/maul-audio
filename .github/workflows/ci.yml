@@ -320,17 +320,6 @@ jobs:
             "out/corpus/$TARGET" || status=$?
           cat out/fuzz-reports/*.txt 2>/dev/null || true
           exit "$status"
-      # A finding's files and log, sealed to the maintainers' key by
-      # tools/fuzz_target.sh, so that it can be replayed; the public log
-      # shows none of them.
-      - name: Sealed findings
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fuzz-sealed-${{ matrix.target }}
-          path: out/fuzz-sealed/
-          retention-days: 7
-          if-no-files-found: ignore
       # Both run only after a run with no finding: a finding's input never
       # reaches the cache.
       # tools/fuzz_target.sh --merge prints no log and fails when the
@@ -346,6 +335,18 @@ jobs:
           [ "$status" -eq 0 ] || exit "$status"
           rm -rf "out/corpus/$TARGET"
           mv "out/merged/$TARGET" "out/corpus/$TARGET"
+      # A finding's files and log, sealed to the maintainers' key by
+      # tools/fuzz_target.sh, so that it can be replayed; the public log
+      # shows none of them. It comes after the merge, so that a finding
+      # only the merge meets is uploaded too.
+      - name: Sealed findings
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-sealed-${{ matrix.target }}
+          path: out/fuzz-sealed/
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Save the corpus
         if: success() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
