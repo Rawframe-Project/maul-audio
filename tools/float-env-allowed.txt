@@ -118,6 +118,7 @@ the Device part, which moves the host's samples as they are and keeps frames and
     maudOfflineDevice_SetDefault
     maudOfflineDevice_SetForm
     maudOfflineDevice_SetFormat
+    maudOfflineDevice_SetRefusal
     maudOfflineDevice_SetSpatializer
     maudStream_Start
     maudStream_Stop

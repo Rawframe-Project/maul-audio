@@ -26,7 +26,7 @@
 
 #define PERIOD 64u
 // The calls TryAll makes.
-#define CALLS 16
+#define CALLS 17
 
 static maudContext* s_context;
 static maudStreamId s_self;
@@ -89,6 +89,8 @@ static int TryAll(void)
         maudOfflineDevice_SetFormat(s_context, s_device, maud_layoutMono, 44100) == maud_errorBusy;
     refused += maudOfflineDevice_SetSpatializer(s_context, s_device, maud_spatializerUnknown, false,
                                                 0) == maud_errorBusy;
+    refused +=
+        maudOfflineDevice_SetRefusal(s_context, s_device, maud_errorPlatform) == maud_errorBusy;
     refused += maudDestroyContext(s_context) == maud_errorBusy;
     return refused;
 }

@@ -83,6 +83,7 @@ An object stream renders with `maudStream_RenderObjects`, the caller standing in
 | `maudOfflineDevice_SetForm` | Headphones were plugged into the device's jack. |
 | `maudOfflineDevice_SetFormat` | The user picked another format in the system's settings. |
 | `maudOfflineDevice_SetSpatializer` | The user turned a platform spatializer on. |
+| `maudOfflineDevice_SetRefusal` | Another program took the device, or it stopped taking the stream's format. New streams on it are refused with `maud_errorPlatform` or `maud_errorUnsupported`; streams on it wait with `maud_suspendPlatform` until the refusal is cleared or they move off it. |
 
 Each posts the notifications a real change would, in the same order, so a program's handling of device churn can be tested on every platform. An offline device runs at any rate from 8,000 to 384,000 without conversion; there is no platform converter, so `maud_ratePlatformConverted` is refused.
 

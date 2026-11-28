@@ -4,7 +4,8 @@
 // The offline backend: no hardware and no thread. Its devices are
 // scripted by the host and run at any rate, so a required rate is
 // always native; it has no converter. The caller's thread renders its
-// streams, so only pull mode exists.
+// streams, so only pull mode exists. A device the host makes refuse
+// streams refuses them here, as a platform's open would.
 
 #include "backend.h"
 #include "device.h"
@@ -51,12 +52,30 @@ static maudResult OpenContext(maudContext* context)
     return AddStartingDevice(context, maud_directionInput, "Offline input", "offline-input");
 }
 
+// What the device whose info a stream opens on refuses it with.
+static maudResult RefusalOf(const maudContext* context, const maudDeviceInfo* device)
+{
+    for (uint32_t i = 0; device != nullptr && i < context->devices.capacity; ++i)
+    {
+        if (&context->devices.slots[i].info == device)
+        {
+            return context->devices.slots[i].refusal;
+        }
+    }
+    return maud_success;
+}
+
 static maudResult OpenStream(const maudContext* context, const maudStreamDef* def,
                              const maudDeviceInfo* device, maudStreamFormat* formatOut)
 {
     if (def->mode != maud_modePull || def->ratePolicy == maud_ratePlatformConverted)
     {
         return maud_errorUnsupported;
+    }
+    maudResult refusal = RefusalOf(context, device);
+    if (refusal != maud_success)
+    {
+        return refusal;
     }
     uint32_t native = device != nullptr ? device->nativeSampleRate : context->def.offlineSampleRate;
     uint32_t rate = def->ratePolicy == maud_rateNative ? native : def->sampleRate;

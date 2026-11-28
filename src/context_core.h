@@ -148,6 +148,9 @@ typedef struct maudDeviceSlot
     maudDeviceText key;
     uint32_t generation;
     bool live;
+    // What the device refuses streams with, or maud_success: set only by
+    // the offline backend's scripting, as a platform would refuse.
+    maudResult refusal;
 } maudDeviceSlot;
 
 typedef struct maudDeviceTable

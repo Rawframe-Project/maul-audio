@@ -79,7 +79,7 @@ noise_suppressor: allocator flush real_fft voice_dsp
 notify: backend context context_core invariant
 occlusion:
 octave_eq: least_squares
-offline: context context_core device follow
+offline: clock context context_core device follow
 overlap:
 partitioned: real_fft
 period:
