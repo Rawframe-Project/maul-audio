@@ -4,8 +4,9 @@
 // Lists the devices with their keys, plays a quiet tone on the default
 // output, and prints every notification with the stream's latency, for a
 // number of seconds (the first argument, 60 by default). After it,
-// "capture" also captures from the default input and prints, each
-// second, the frames captured and their peak, and "--device <key>" plays
+// "capture" also captures from the default input and prints, about each
+// second, the frames captured, their rate over the time measured, and
+// their peak, and "--device <key>" plays
 // on the output with that key instead of following the default. It is
 // the host the
 // device checklist (docs/operations/device-checklist.md) runs while devices are
@@ -196,20 +197,25 @@ static const char* KindName(maudNotificationKind kind)
     return "unknown";
 }
 
-// The run's state, stepped every 50 ms.
+// The run's state, stepped about every 50 ms. Times come from the host
+// clock, never from the steps: a sleep of 50 ms lasts longer on a
+// system whose timer ticks coarsely (62.5 ms on Windows by default).
 static maudContext* s_context;
 static maudStreamId s_stream;
 static maudStreamId s_capture;
-static int s_ticks;
-static int s_tick;
-static int64_t s_lastLatency = -1;
+static int64_t s_start;
+static int64_t s_end;
+static int64_t s_lastReport;
+static bool s_latencyKnown;
+static int64_t s_lastLatency;
 static uint64_t s_lastUnderruns;
 
 // One step: the notifications, the latency and underruns as they move,
-// and the capture once a second. False once the run is over.
+// and the capture about once a second. False once the run is over.
 static bool Step(void)
 {
-    double at = s_tick / 20.0;
+    int64_t now = maudGetHostNanoseconds();
+    double at = (double)(now - s_start) / 1e9;
     maudNotification record;
     while (maudContext_NextNotification(s_context, &record) == maud_success)
     {
@@ -223,9 +229,10 @@ static bool Step(void)
     // by tens as its buffers fill.
     if (maudStream_GetClock(s_context, s_stream, &clock) == maud_success &&
         clock.hostNanoseconds != 0 &&
-        (s_lastLatency < 0 || llabs(clock.latencyNanoseconds - s_lastLatency) > 100000000))
+        (!s_latencyKnown || llabs(clock.latencyNanoseconds - s_lastLatency) > 100000000))
     {
         printf("%6.2f s  latency %.1f ms\n", at, clock.latencyNanoseconds / 1e6);
+        s_latencyKnown = true;
         s_lastLatency = clock.latencyNanoseconds;
     }
     // Underruns as the platform reveals them.
@@ -236,14 +243,18 @@ static bool Step(void)
         printf("%6.2f s  underruns %llu\n", at, (unsigned long long)status.underrunCount);
         s_lastUnderruns = status.underrunCount;
     }
-    if (s_capture.index1 != 0 && s_tick % 20 == 19)
+    // The frames per second over the time since the last report, so a
+    // stream running fast or slow shows as a rate off the device's.
+    if (s_capture.index1 != 0 && now - s_lastReport >= 1000000000)
     {
         unsigned long long frames = atomic_exchange(&s_capturedFrames, 0);
         double peak = atomic_exchange(&s_capturedPeak, 0) / 1e6;
-        printf("%6.2f s  captured %llu frames, peak %.1f dBFS\n", at, frames,
-               peak > 0.0 ? 20.0 * log10(peak) : -120.0);
+        double span = (double)(now - s_lastReport) / 1e9;
+        printf("%6.2f s  captured %llu frames in %.2f s, %.0f a second, peak %.1f dBFS\n", at,
+               frames, span, (double)frames / span, peak > 0.0 ? 20.0 * log10(peak) : -120.0);
+        s_lastReport = now;
     }
-    return ++s_tick < s_ticks;
+    return now < s_end;
 }
 
 static void Finish(void)
@@ -322,7 +333,6 @@ int main(int argc, char** argv)
         }
     }
 #endif
-    s_ticks = seconds * 20;
     maudContextDef def = maudDefaultContextDef();
     maudResult result = maudCreateContext(&def, &s_context);
     if (result != maud_success)
@@ -353,6 +363,9 @@ int main(int argc, char** argv)
         fprintf(stderr, "no capture: %s\n", maudGetResultName(result));
         s_capture = (maudStreamId){0, 0};
     }
+    s_start = maudGetHostNanoseconds();
+    s_end = s_start + (int64_t)seconds * 1000000000;
+    s_lastReport = s_start;
     printf("Playing a tone on %s%s for %d s.\n",
            output.index1 != 0 ? "the output asked for" : "the default output",
            s_capture.index1 != 0 ? " and capturing the default input" : "", seconds);

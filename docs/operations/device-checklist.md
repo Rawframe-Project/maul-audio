@@ -15,7 +15,7 @@ Devices come and go, defaults move, sound servers restart, and browsers change t
 
 ## By hand, before a release
 
-Build with tests and run them first. Then run `sample_devices 600 capture`: it lists the devices, plays a quiet tone on the default output, captures the default input, and prints every notification with its kind, device, stream and reason number, the stream's latency when it moves by more than 100 ms, its underrun count when it grows, and each second the frames captured and their peak. On the web, serve the build's directory from `localhost` (`python3 -m http.server`), open `sample_devices.html`, allow the microphone and click: it runs ten minutes with the capture.
+Build with tests and run them first. Then run `sample_devices 600 capture`: it lists the devices, plays a quiet tone on the default output, captures the default input, and prints every notification with its kind, device, stream and reason number, the stream's latency when it moves by more than 100 ms, its underrun count when it grows, and about each second the frames captured, their rate over the time the host clock measured, and their peak. Step 4 reads that rate: a capture whose rate is off the device's after a restart runs fast or slow. On the web, serve the build's directory from `localhost` (`python3 -m http.server`), open `sample_devices.html`, allow the microphone and click: it runs ten minutes with the capture.
 
 On each platform, with at least two outputs (built-in speakers and a USB or Bluetooth headset):
 
