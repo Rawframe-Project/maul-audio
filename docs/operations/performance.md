@@ -40,11 +40,11 @@ Recorded on an AMD Ryzen 9 9950X, Ubuntu 24.04 under WSL 2, clang 20, Release. T
 |---|---|---|---|
 | Device path, PulseAudio | 94.8 us (0.95 %) | miniaudio 170.2 us (1.70 %) | 0.56 |
 | Device path, PipeWire | 93.0 us (0.93 %) | none | |
-| Binaural source, still | 4.42 us, 262 instr/frame | Steam Audio, nearest: 1.99 us, 114 | 2.22 |
-| Binaural source, moving | 6.51 us, 349 | Steam Audio, bilinear: 4.17 us, 238 | 1.56 |
-| Binaural source, moving, with the near field | 8.12 us, 381 | (Steam Audio has none) | |
+| Binaural source, still | 2.88 us, 107 instr/frame | Steam Audio, nearest: 2.01 us, 114 | 1.43 |
+| Binaural source, moving | 4.07 us, 152 | Steam Audio, bilinear: 4.19 us, 238 | 0.97 |
+| Binaural source, moving, with the near field | 6.50 us, 184 | (Steam Audio has none) | |
 | A source into the third-order bed | 0.459 us, 30 | Steam Audio: 0.593 us, 35; Resonance Audio, a source's share: 1.75 us, 82 | 0.77; 0.26 |
-| The third-order bed decoded binaurally | 48.7 us, 2,920 | Steam Audio: 32.2 us, 1,840; Resonance Audio, its bed's share: 63.7 us, 4,229 | 1.51; 0.77 |
+| The third-order bed decoded binaurally | 29.7 us, 1,054 | Steam Audio: 36.3 us, 1,840; Resonance Audio, its bed's share: 75.4 us, 4,229 | 0.82; 0.39 |
 | A reverb | 35.4 us, 1,795 | Steam Audio, parametric: 24.1 us, 907; Resonance Audio's room effects: 34.4 us, 1,890 | 1.47; 1.03 |
 | Noise suppression, 16 kHz | 3.79 us, 359 | WebRTC: 4.38 us, 464; SpeexDSP: 5.93 us, 473 | 0.87 |
 | Noise suppression, 48 kHz | 8.21 us, 255 | WebRTC: 8.57 us, 293; SpeexDSP: 20.0 us, 487 | 0.96 |
@@ -53,7 +53,7 @@ Recorded on an AMD Ryzen 9 9950X, Ubuntu 24.04 under WSL 2, clang 20, Release. T
 
 Resonance Audio's shares come from its pipeline with 1 and 16 moving sources: a source's share is the difference over 15 sources, its bed's the rest. Its room effects are the difference its reverb and early reflections make to one source. SpeexDSP's echo canceller is a single adaptive filter without WebRTC's or maul-audio's delay estimation and residual suppression, so it is listed but not a target.
 
-Instruction counts are not cycles: Steam Audio's AVX-512 instructions each do sixteen floats' work where maul-audio's SSE2 ones do four (eight in its FFT and its ramp mixes on an AVX2 CPU), and the 9950X runs both at about the same rate. Part of every gap to Steam Audio is that width.
+Instruction counts are not cycles: Steam Audio's AVX-512 instructions each do sixteen floats' work where maul-audio's SSE2 ones do four (eight in its FFT, ramp mixes and FIR on an AVX2 CPU), and the 9950X runs both at about the same rate. Part of every gap to Steam Audio is that width.
 
 ## Targets
 
@@ -62,9 +62,9 @@ maul-audio aims to be no slower than the fastest rival doing the same work on th
 | Target | Met | Issue |
 |---|---|---|
 | The device path no slower than miniaudio's on the same server | Yes (0.56) | |
-| A binaural source no slower than Steam Audio's (still: nearest, moving: bilinear) | No (2.22, 1.56) | #411 |
+| A binaural source no slower than Steam Audio's (still: nearest, moving: bilinear) | Moving yes (0.97), still no (1.43) | #411 |
 | A source into the bed no slower than Steam Audio's | Yes (0.77) | #412 |
-| The bed decoded no slower than Steam Audio's | No (1.51) | #413 |
+| The bed decoded no slower than Steam Audio's | Yes (0.82) | #413 |
 | A reverb no slower than Steam Audio's parametric one | No (1.47) | #414 |
 | Noise suppression no slower than WebRTC's | Yes (0.87, 0.96) | #415 |
 | Echo cancellation no slower than WebRTC's AEC3 | 16 kHz yes (0.81), 48 kHz no (1.87) | #416 |

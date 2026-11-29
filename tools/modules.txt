@@ -28,7 +28,7 @@ bake_file: allocator crc32 file_fields probe_bake probe_graph
 band_eq: flush
 binaural: allocator binaural_dsp exact_scale hrtf_core hrtf_lookup near_field ramp
 binaural_decoder: allocator binaural_dsp hrtf_core magls
-binaural_dsp: flush
+binaural_dsp: fir_kernel flush
 base:
 buffer: overlap
 bvh: watertight
@@ -55,6 +55,8 @@ echo_suppressor: allocator flush real_fft voice_dsp
 exact_scale:
 fft:
 file_fields:
+fir_kernel: cpu_avx2 simd
+fir_kernel_avx2: fir_kernel
 flush:
 focus: backend context context_core notify
 follow: backend context context_core notify retry
