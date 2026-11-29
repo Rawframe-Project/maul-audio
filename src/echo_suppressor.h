@@ -36,7 +36,8 @@ typedef struct maudEchoSuppressor
     const maudRealFft* fft;
     float* window;
     // The last block of the output and of the echo estimate, the
-    // synthesis' tail, and scratch: a frame, two spectra.
+    // synthesis' tail, and scratch: a frame followed by the transform's
+    // scratch (maudRealFftScratchFloats of the frame), two spectra.
     float* lastOutput;
     float* lastEcho;
     float* tail;

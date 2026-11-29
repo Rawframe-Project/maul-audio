@@ -91,7 +91,8 @@ struct maudNoiseSuppressor
     float* pending;
     float* ready;
     float* tail;
-    // Scratch: one channel's frame, every channel's bins and the gains.
+    // Scratch: one channel's frame followed by the transform's scratch,
+    // every channel's bins and the gains.
     float* frame;
     float* spectrum;
     float* gain;
@@ -142,14 +143,15 @@ static Layout LayoutOf(uint32_t channels, uint32_t hop, uint32_t size)
                         alignof(struct maudNoiseSuppressor));
     l.fft = maudLayoutAdd(&l.layout, maudRealFftBytes(size), 1, alignof(double));
     l.filters = maudLayoutAdd(&l.layout, channels, sizeof(BiquadState), alignof(BiquadState));
-    // The window, the previous, pending, ready and tail hops, the frame,
-    // the spectra and the gain, as Place hands them out.
+    // The window, the previous, pending, ready and tail hops, the frame
+    // and the transform's scratch, the spectra and the gain, as Place
+    // hands them out.
     size_t counts[8] = {2 * (size_t)hop,
                         perChannel,
                         perChannel,
                         perChannel,
                         perChannel,
-                        size,
+                        size + maudRealFftScratchFloats(size),
                         2 * (size_t)channels * bins,
                         bins};
     for (int i = 0; i < 8; ++i)
@@ -366,7 +368,7 @@ static void Analyse(maudNoiseSuppressor* s, uint32_t c)
         s->frame[n] = 0.0f;
     }
     float* bins = s->spectrum + 2 * (size_t)c * s->bins;
-    maudForwardRealFft(&s->fft, s->frame, bins);
+    maudForwardRealFft(&s->fft, s->frame, bins, s->frame + s->size);
     // In double, since a bin of samples near 2^64 squares past float's
     // range; a channel's share is held to 1e36, so the mean of up to 12
     // channels, and the noise estimate that follows it, stay finite.
@@ -391,7 +393,7 @@ static void Synthesise(maudNoiseSuppressor* s, uint32_t c)
         bins[2 * k] *= s->gain[k];
         bins[2 * k + 1] *= s->gain[k];
     }
-    maudInverseRealFft(&s->fft, bins, s->frame);
+    maudInverseRealFft(&s->fft, bins, s->frame, s->frame + s->size);
     float* ready = s->ready + (size_t)c * hop;
     float* tail = s->tail + (size_t)c * hop;
     for (uint32_t n = 0; n < hop; ++n)

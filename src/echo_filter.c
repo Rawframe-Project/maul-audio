@@ -157,7 +157,7 @@ typedef struct Places
     uint32_t bands;
     size_t spectra;
     maudLayout layout;
-    size_t render, background, foreground, last, time, backgroundEcho, foregroundEcho,
+    size_t render, background, foreground, last, time, fftScratch, backgroundEcho, foregroundEcho,
         backgroundError, spectrum, errorSpectrum, echoSpectrum, bandLeak;
     size_t slowPower, errorRecent, echoRecent, rates, bandNow, bandCovariance, bandVariance, shares;
 } Places;
@@ -187,14 +187,15 @@ static Places PlacesOf(uint32_t block, uint32_t partitions, double sampleRate)
     p.bandCovariance = Doubles(l, p.bands);
     p.bandVariance = Doubles(l, p.bands);
     p.shares = Doubles(l, partitions);
-    // Three filters' spectra; the last block, twice a block of time, two
-    // estimates of twice a block and an error, three spectra of bins and
-    // the band leakages.
+    // Three filters' spectra; the last block, twice a block of time, the
+    // transform's scratch, two estimates of twice a block and an error,
+    // three spectra of bins and the band leakages.
     p.render = Floats(l, p.spectra);
     p.background = Floats(l, p.spectra);
     p.foreground = Floats(l, p.spectra);
     p.last = Floats(l, block);
     p.time = Floats(l, 2 * (size_t)block);
+    p.fftScratch = Floats(l, maudRealFftScratchFloats(2 * block));
     p.backgroundEcho = Floats(l, 2 * (size_t)block);
     p.foregroundEcho = Floats(l, 2 * (size_t)block);
     p.backgroundError = Floats(l, block);
@@ -230,6 +231,7 @@ void maudInitEchoFilter(maudEchoFilter* filter, uint32_t block, uint32_t partiti
         .foreground = (float*)(m + p.foreground),
         .last = (float*)(m + p.last),
         .time = (float*)(m + p.time),
+        .fftScratch = (float*)(m + p.fftScratch),
         .backgroundEcho = (float*)(m + p.backgroundEcho),
         .foregroundEcho = (float*)(m + p.foregroundEcho),
         .backgroundError = (float*)(m + p.backgroundError),
@@ -292,7 +294,7 @@ static void Padded(const maudEchoFilter* f, const float* x, float* spectrum)
 {
     memset(f->time, 0, f->block * sizeof(float));
     memcpy(f->time + f->block, x, f->block * sizeof(float));
-    maudForwardRealFft(f->fft, f->time, spectrum);
+    maudForwardRealFft(f->fft, f->time, spectrum, f->fftScratch);
 }
 
 // The newest render spectrum, of the last block and this one.
@@ -302,7 +304,7 @@ static void Push(maudEchoFilter* f, const float* render)
     memcpy(f->time + f->block, render, f->block * sizeof(float));
     memcpy(f->last, render, f->block * sizeof(float));
     f->head = (f->head + f->partitions - 1) % f->partitions;
-    maudForwardRealFft(f->fft, f->time, Partition(f->render, f->bins, f->head));
+    maudForwardRealFft(f->fft, f->time, Partition(f->render, f->bins, f->head), f->fftScratch);
 }
 
 // A filter's echo estimate's spectrum, the partitions' products summed.
@@ -536,10 +538,9 @@ static float FlushWeight(float x)
 static void Constrain(maudEchoFilter* f)
 {
     float* w = f->background + (size_t)f->constrain * 2 * f->bins;
-    memcpy(f->spectrum, w, 2 * (size_t)f->bins * sizeof(float));
-    maudInverseRealFft(f->fft, f->spectrum, f->time);
+    maudInverseRealFft(f->fft, w, f->time, f->fftScratch);
     memset(f->time + f->block, 0, f->block * sizeof(float));
-    maudForwardRealFft(f->fft, f->time, w);
+    maudForwardRealFft(f->fft, f->time, w, f->fftScratch);
     for (uint32_t k = 0; k < 2 * f->bins; ++k)
     {
         w[k] = FlushWeight(Bounded((double)w[k]));
@@ -604,9 +605,9 @@ void maudRunEchoFilter(maudEchoFilter* f, const float* render, const float* capt
     float* yf = f->foregroundEcho;
     float* eb = f->backgroundError;
     Estimate(f, f->background, f->spectrum);
-    maudInverseRealFft(f->fft, f->spectrum, yb);
+    maudInverseRealFft(f->fft, f->spectrum, yb, f->fftScratch);
     Estimate(f, f->foreground, f->spectrum);
-    maudInverseRealFft(f->fft, f->spectrum, yf);
+    maudInverseRealFft(f->fft, f->spectrum, yf, f->fftScratch);
     Sums s = {0};
     for (uint32_t i = 0; i < n; ++i)
     {

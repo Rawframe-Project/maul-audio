@@ -30,7 +30,7 @@ static float s_h[2][CHANNELS][LENGTH];
 static float s_x[FRAMES];
 static float s_y[CHANNELS][FRAMES];
 static float* s_responses[2];
-static float s_scratch[4 * BLOCK + 2];
+static float s_scratch[6 * BLOCK + 2];
 
 static maudPartitioned* Make(void)
 {
@@ -48,7 +48,7 @@ static maudPartitioned* Make(void)
 static void Free(maudPartitioned* p)
 {
     // The plan's memory starts the convolver's block.
-    free(p->fft.twiddles);
+    free(p->fft.wr);
     free(p);
 }
 
