@@ -20,7 +20,7 @@ It owns no mixer, voices or decoders: the program mixes, and the library moves i
 | A source's direct effects (air absorption, a wall's transmission), moving | 3.6 us | about 2,800 sources |
 | A source into the third-order bed | 0.3 us | about 31,000 sources |
 | The bed decoded binaurally | 43 us | once per listener |
-| A reverb | 53 us | about 190 reverbs |
+| A reverb | 29 us | about 350 reverbs |
 | Noise suppression, mono (16 kHz, 48 kHz) | 4.9, 11.7 us | |
 | Echo cancellation, mono (16 kHz, 48 kHz) | 23, 70 us | |
 

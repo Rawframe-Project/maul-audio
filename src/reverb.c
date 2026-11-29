@@ -21,25 +21,21 @@
 #include "band_eq.h"
 #include "flush.h"
 #include "octave_eq.h"
+#include "reverb_run.h"
 
 #include <math.h>
 #include <string.h>
 
-#define LINES       16
-#define FILTERS     MAUD_OCTAVE_FILTERS
+#define LINES       MAUD_REVERB_LINES
+#define FILTERS     MAUD_REVERB_FILTERS
 #define RAMP_FRAMES 8u
-// The send enters line i negated where bit i is set: with one sign on
-// every line the lines stay correlated, W sums them coherently and the
-// directional channels carry a sixth of its energy rather than the
-// diffuse third.
-#define SEND_SIGNS 0x5A3Cu
-#define MIN_RATE   44100u
-#define MAX_RATE   384000u
-#define MIN_TIME   0.1f
-#define MAX_TIME   20.0f
-#define MAX_DELAY  4.0f
-#define MIN_LEVEL  (-96.0f)
-#define MAX_LEVEL  24.0f
+#define MIN_RATE    44100u
+#define MAX_RATE    384000u
+#define MIN_TIME    0.1f
+#define MAX_TIME    20.0f
+#define MAX_DELAY   4.0f
+#define MIN_LEVEL   (-96.0f)
+#define MAX_LEVEL   24.0f
 // Levels are redesigned past this change, in dB.
 #define RELEVEL 0.01f
 // The send is delayed and leveled this many frames at a time.
@@ -51,16 +47,7 @@
 // A tail whose send has stopped runs on until it has fallen this far.
 #define TAIL_RING_DB 80.0
 
-// Every line's filters, structure of arrays so that lines vectorize.
-typedef struct Bank
-{
-    float b0[FILTERS][LINES];
-    float b1[FILTERS][LINES];
-    float b2[FILTERS][LINES];
-    float a1[FILTERS][LINES];
-    float a2[FILTERS][LINES];
-    float gain[LINES];
-} Bank;
+typedef maudReverbBank Bank;
 
 // One network: its lines, their filters, and the leveling of its send.
 typedef struct Network
@@ -335,75 +322,39 @@ static void Design(const maudReverb* r, const Network* n, const float* times, Ba
     }
 }
 
-// The 16-point Hadamard transform in place, scaled by 1/4.
-static void Hadamard(float* v)
+void maudReverbRunBaseline(const maudReverbLines* r, const maudReverbBank* k, const float* in,
+                           float* const* bed, uint32_t count)
 {
-    for (int span = 1; span < LINES; span *= 2)
-    {
-        for (int i = 0; i < LINES; i += 2 * span)
-        {
-            for (int j = i; j < i + span; ++j)
-            {
-                float a = v[j];
-                float b = v[j + span];
-                v[j] = a + b;
-                v[j + span] = a - b;
-            }
-        }
-    }
-    for (int i = 0; i < LINES; ++i)
-    {
-        v[i] *= 0.25f;
-    }
+    maudReverbRunWith(r, k, in, bed, count, false);
 }
 
-// Lines' outputs through their filters.
-static void Filter(Network* r, const Bank* k, float* v)
+static maudReverbRunKernel* Kernel(void)
 {
-    for (int f = 0; f < FILTERS; ++f)
+#if defined(MAUD_HAS_AVX2)
+    if (maudCpuHasAvx2())
     {
-        for (int i = 0; i < LINES; ++i)
-        {
-            float x = v[i];
-            float y = k->b0[f][i] * x + r->s1[f][i];
-            r->s1[f][i] = k->b1[f][i] * x - k->a1[f][i] * y + r->s2[f][i];
-            r->s2[f][i] = k->b2[f][i] * x - k->a2[f][i] * y;
-            v[i] = y;
-        }
+        return maudReverbRunAvx2;
     }
-    for (int i = 0; i < LINES; ++i)
-    {
-        v[i] *= k->gain[i];
-    }
+#endif
+    return maudReverbRunBaseline;
 }
 
-static void Run(Network* r, const Bank* k, const float* in, float* const* bed, uint32_t count)
+void maudReverbRun(const maudReverbLines* r, const maudReverbBank* k, const float* in,
+                   float* const* bed, uint32_t count)
 {
-    for (uint32_t n = 0; n < count; ++n)
-    {
-        float v[LINES];
-        for (int i = 0; i < LINES; ++i)
-        {
-            v[i] = r->lines[i][r->positions[i]];
-        }
-        Filter(r, k, v);
-        for (int c = 0; c < 4; ++c)
-        {
-            float sum = 0.0f;
-            for (int i = 0; i < LINES; ++i)
-            {
-                sum += r->encode[c][i] * v[i];
-            }
-            bed[c][n] += sum;
-        }
-        Hadamard(v);
-        float send = 0.25f * in[n];
-        for (int i = 0; i < LINES; ++i)
-        {
-            r->lines[i][r->positions[i]] = v[i] + ((SEND_SIGNS >> i) & 1u ? -send : send);
-            r->positions[i] = r->positions[i] + 1 == r->lengths[i] ? 0 : r->positions[i] + 1;
-        }
-    }
+    Kernel()(r, k, in, bed, count);
+}
+
+const char* maudReverbRunBackend(void)
+{
+    return Kernel() == maudReverbRunBaseline ? "baseline" : "avx2";
+}
+
+// A network's samples through the loop for this CPU (reverb_run.h).
+static void Run(Network* n, const Bank* k, const float* in, float* const* bed, uint32_t count)
+{
+    const maudReverbLines lines = {n->lines, n->positions, n->lengths, n->s1, n->s2, n->encode};
+    maudReverbRun(&lines, k, in, bed, count);
 }
 
 // After a block: the samples each line took in it and the filters'
