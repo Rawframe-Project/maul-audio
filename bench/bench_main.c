@@ -30,7 +30,7 @@ static double Run(uint32_t channelCount, bool interleave)
     double best = 1e9;
     for (int run = 0; run < 5; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int block = 0; block < BLOCKS; ++block)
         {
             maudResult result = interleave
@@ -41,7 +41,7 @@ static double Run(uint32_t channelCount, bool interleave)
                 return 0.0;
             }
         }
-        double elapsed = Seconds() - start;
+        double elapsed = BenchSeconds() - start;
         best = elapsed < best ? elapsed : best;
     }
     return (double)channelCount * FRAMES * BLOCKS / best / 1e6;

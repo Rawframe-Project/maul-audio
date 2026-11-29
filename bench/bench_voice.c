@@ -43,7 +43,7 @@ static void Run(uint32_t rate, maudChannelLayout layout, uint32_t channels, cons
     double best = 1e9;
     for (int run = 0; run < 5; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int b = 0; b < BLOCKS; ++b)
         {
             for (uint32_t i = 0; i < block * channels; ++i)
@@ -57,7 +57,7 @@ static void Run(uint32_t rate, maudChannelLayout layout, uint32_t channels, cons
                 return;
             }
         }
-        double elapsed = Seconds() - start;
+        double elapsed = BenchSeconds() - start;
         best = elapsed < best ? elapsed : best;
     }
     double micro = best / BLOCKS * 1e6;
@@ -82,7 +82,7 @@ static void RunEcho(uint32_t rate, const char* key)
     double best = 1e9;
     for (int run = 0; run < 5; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int b = 0; b < BLOCKS; ++b)
         {
             for (uint32_t i = 0; i < block; ++i)
@@ -97,7 +97,7 @@ static void RunEcho(uint32_t rate, const char* key)
                 return;
             }
         }
-        double elapsed = Seconds() - start;
+        double elapsed = BenchSeconds() - start;
         best = elapsed < best ? elapsed : best;
     }
     double micro = best / BLOCKS * 1e6;
@@ -126,7 +126,7 @@ static void RunLevel(uint32_t rate, bool gain, const char* key)
     double best = 1e9;
     for (int run = 0; run < 5; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int b = 0; b < BLOCKS; ++b)
         {
             for (uint32_t i = 0; i < block; ++i)
@@ -142,7 +142,7 @@ static void RunLevel(uint32_t rate, bool gain, const char* key)
                 return;
             }
         }
-        double elapsed = Seconds() - start;
+        double elapsed = BenchSeconds() - start;
         best = elapsed < best ? elapsed : best;
     }
     double micro = best / BLOCKS * 1e6;
@@ -230,7 +230,7 @@ static void RunSilent(Part part, const char* name, const char* key)
     double best = 1e9;
     for (int run = 0; run < 5 && !failed; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int b = 0; b < BLOCKS && !failed; ++b)
         {
             for (uint32_t i = 0; i < block; ++i)
@@ -239,7 +239,7 @@ static void RunSilent(Part part, const char* name, const char* key)
             }
             failed = Step(&p, part, block) != maud_success;
         }
-        double elapsed = Seconds() - start;
+        double elapsed = BenchSeconds() - start;
         best = elapsed < best ? elapsed : best;
     }
     if (!failed)

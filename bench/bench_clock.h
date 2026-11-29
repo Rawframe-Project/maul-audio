@@ -1,24 +1,33 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
 //
-// The benchmarks' clock: monotonic, so a run's time is never moved by a
-// step of the wall clock (NTP's corrections, WSL's resynchronisation
-// with its host), which can make a run's time wrong or even negative.
+// The benchmarks' clock: monotonic, so a step of the wall clock (an NTP
+// correction, WSL resynchronising with its host) never moves a run's
+// time, which could make it wrong or even negative.
 // QueryPerformanceCounter on Windows, CLOCK_MONOTONIC elsewhere;
-// bench/Local.cmake asks for POSIX's declarations.
+// bench/CMakeLists.txt asks for POSIX's declarations.
 
-#ifndef MAUL_AUDIO_BENCH_CLOCK_H
-#define MAUL_AUDIO_BENCH_CLOCK_H
+#ifndef MAUL_BENCH_CLOCK_H
+#define MAUL_BENCH_CLOCK_H
 
 #if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
+// windows.h defines near and far as empty macros, for 16-bit pointers,
+// which would turn a benchmark's variables of those names into nothing.
+#undef near
+#undef far
 #else
 #include <time.h>
 #endif
 
 // Seconds since an arbitrary start, for differences only.
-static double Seconds(void)
+static inline double BenchSeconds(void)
 {
 #if defined(_WIN32)
     LARGE_INTEGER count;
@@ -33,4 +42,4 @@ static double Seconds(void)
 #endif
 }
 
-#endif // MAUL_AUDIO_BENCH_CLOCK_H
+#endif // MAUL_BENCH_CLOCK_H

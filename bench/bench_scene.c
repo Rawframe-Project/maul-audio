@@ -186,7 +186,7 @@ static void Steps(maudScene* scene)
     }
     maudPose listener = {{64.0f, 1.6f, 64.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
     s_hookRays = 0;
-    double start = Seconds();
+    double start = BenchSeconds();
     for (int step = 0; step < 20; ++step)
     {
         if (maudSpatializer_SimulateDirect(s, &listener) != maud_success)
@@ -194,13 +194,13 @@ static void Steps(maudScene* scene)
             return;
         }
     }
-    double elapsed = Seconds() - start;
+    double elapsed = BenchSeconds() - start;
     printf("spatializer steps, 256 volumetric sources: %.2f ms per step, %.2f M rays/s\n",
            elapsed / 20 * 1e3, (double)s_hookRays / elapsed * 1e-6);
     Against("steps.volumetric.ms", elapsed / 20 * 1e3, false);
     // One reverberation estimate of the default 2048 rays on one thread.
     s_hookRays = 0;
-    start = Seconds();
+    start = BenchSeconds();
     maudReverbResult reverb;
     if (maudSpatializer_SimulateReverb(s, &listener) != maud_success ||
         maudSpatializer_SimulateDirect(s, &listener) != maud_success ||
@@ -209,7 +209,7 @@ static void Steps(maudScene* scene)
     {
         return;
     }
-    elapsed = Seconds() - start;
+    elapsed = BenchSeconds() - start;
     printf("reverberation estimate, 2048 rays: %.0f ms with a step, %.2f M ray queries, "
            "%.2f / %.2f / %.2f s\n",
            elapsed * 1e3, (double)s_hookRays * 1e-6, (double)reverb.reverbTime[0],
@@ -248,7 +248,7 @@ static void Pathing(maudSpatializer* s, maudProbeSetId set)
     double best = 1e9;
     for (int run = 0; run < 5; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int step = 0; step < 10; ++step)
         {
             if (maudSpatializer_SimulateDirect(s, &listener) != maud_success)
@@ -256,7 +256,7 @@ static void Pathing(maudSpatializer* s, maudProbeSetId set)
                 return;
             }
         }
-        double elapsed = (Seconds() - start) / 10;
+        double elapsed = (BenchSeconds() - start) / 10;
         best = elapsed < best ? elapsed : best;
     }
     int pathed = 0;
@@ -297,14 +297,14 @@ static void Probes(maudScene* scene)
     pd.range = 12.0f;
     maudProbeSetId set = {0, 0};
     maudProbeSetInfo info = {0};
-    double start = Seconds();
+    double start = BenchSeconds();
     if (maudCreateProbeSet(s, &pd, &set) != maud_success ||
         maudProbeSet_Bake(s, set) != maud_success ||
         maudProbeSet_GetInfo(s, set, 0, &info, nullptr, 0) != maud_success || info.probeCount == 0)
     {
         return;
     }
-    double bake = Seconds() - start;
+    double bake = BenchSeconds() - start;
     size_t size = 0;
     void* bytes = nullptr;
     if (maudProbeSet_Save(s, set, nullptr, 0, &size) != maud_success ||
@@ -318,13 +318,13 @@ static void Probes(maudScene* scene)
     for (int run = 0; run < 7; ++run)
     {
         maudProbeSetId loaded = {0, 0};
-        start = Seconds();
+        start = BenchSeconds();
         if (maudLoadProbeSet(loader, bytes, size, &loaded) != maud_success)
         {
             free(bytes);
             return;
         }
-        double elapsed = Seconds() - start;
+        double elapsed = BenchSeconds() - start;
         best = elapsed < best ? elapsed : best;
         (void)maudDestroyProbeSet(loader, loaded);
     }
@@ -366,12 +366,12 @@ static void Reflections(maudScene* scene, uint32_t order)
     double best = 1e9;
     for (int run = 0; run < 3; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         if (maudSpatializer_SimulateReverb(s, &listener) != maud_success)
         {
             return;
         }
-        double e = Seconds() - start;
+        double e = BenchSeconds() - start;
         best = e < best ? e : best;
     }
     char key[64];
@@ -390,7 +390,7 @@ static void Reflections(maudScene* scene, uint32_t order)
     best = 1e9;
     for (int run = 0; run < 5; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int block = 0; block < 1000; ++block)
         {
             if (maudSpatializer_RenderReflections(s, &listener.orientation, s_send, bed, 480) !=
@@ -399,7 +399,7 @@ static void Reflections(maudScene* scene, uint32_t order)
                 return;
             }
         }
-        double e = Seconds() - start;
+        double e = BenchSeconds() - start;
         best = e < best ? e : best;
     }
     printf("reflections, order %u: %.1f us per 10 ms block rendered (a second's response)\n", order,
@@ -451,9 +451,9 @@ static double BestClosest(maudScene* scene, maudRayHit* hits)
     double best = 1e9;
     for (int run = 0; run < 3; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         maudFindClosestHit(s_rays, RAYS, hits, scene);
-        double e = Seconds() - start;
+        double e = BenchSeconds() - start;
         best = e < best ? e : best;
     }
     return best;
@@ -483,9 +483,9 @@ static void Instanced(const maudMesh* level, maudRayHit* hits)
             return;
         }
     }
-    double start = Seconds();
+    double start = BenchSeconds();
     (void)maudScene_Commit(scene);
-    double commit = Seconds() - start;
+    double commit = BenchSeconds() - start;
     printf("instanced:   %u instances of %u triangles, committed in %.3f ms\n", GRID * GRID,
            object.triangleCount, commit * 1e3);
     Against("instanced.commit.ms", commit * 1e3, false);
@@ -495,14 +495,14 @@ static void Instanced(const maudMesh* level, maudRayHit* hits)
     double moving = 0.0;
     for (int frame = 1; frame <= 10; ++frame)
     {
-        start = Seconds();
+        start = BenchSeconds();
         for (uint32_t i = 0; i < GRID * GRID; ++i)
         {
             maudSceneInstanceTransform t = Placed(i / GRID, i % GRID, (float)frame);
             (void)maudSceneInstance_Move(scene, ids[i], &t);
         }
         (void)maudScene_Commit(scene);
-        moving += Seconds() - start;
+        moving += BenchSeconds() - start;
     }
     printf("moving:      all %u moved and committed in %.3f ms a frame\n", GRID * GRID,
            moving / 10.0 * 1e3);
@@ -519,12 +519,12 @@ int main(void)
     def.meshes = &mesh;
     def.meshCount = 1;
     maudScene* scene = nullptr;
-    double start = Seconds();
+    double start = BenchSeconds();
     if (maudCreateScene(&def, &scene) != maud_success)
     {
         return 1;
     }
-    double build = Seconds() - start;
+    double build = BenchSeconds() - start;
     printf("level: %u triangles, built in %.1f ms\n", s_triangleCount, build * 1e3);
     Against("scene.build.ms", build * 1e3, false);
     MakeRays();
@@ -533,9 +533,9 @@ int main(void)
     double best = 1e9;
     for (int run = 0; run < 3; ++run)
     {
-        start = Seconds();
+        start = BenchSeconds();
         maudFindAnyHit(s_rays, RAYS, occluded, scene);
-        double e = Seconds() - start;
+        double e = BenchSeconds() - start;
         best = e < best ? e : best;
     }
     long hit = 0;
@@ -548,9 +548,9 @@ int main(void)
     best = 1e9;
     for (int run = 0; run < 3; ++run)
     {
-        start = Seconds();
+        start = BenchSeconds();
         maudFindClosestHit(s_rays, RAYS, hits, scene);
-        double e = Seconds() - start;
+        double e = BenchSeconds() - start;
         best = e < best ? e : best;
     }
     printf("closest hit: %.2f M rays/s\n", RAYS / best * 1e-6);
