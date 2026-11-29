@@ -11,9 +11,9 @@
 #include <stdint.h>
 
 // out[n] = sum over k of h[k] x[n - k], for n below frames; x has
-// taps - 1 samples of history before x[0]. Written tap by tap across the
-// frames (output-major), which compilers vectorize without reassociating
-// sums.
+// taps - 1 samples of history before x[0]. Each output adds its taps in
+// order, by vector kernels chosen at run time (fir_kernel.h) that give
+// the same bits on every backend.
 void maudFir(const float* restrict x, const float* restrict h, uint32_t taps, float* restrict out,
              uint32_t frames);
 

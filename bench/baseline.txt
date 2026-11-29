@@ -23,15 +23,20 @@
 # band EQ ran its three bands as a wavefront and the ramps took the
 # frame's place by a signed conversion: the best of five at a load of 15
 # to 18 (direct 2.57x, 2.32x and 2.52x, the encode 1.95x as fast).
-binaural.plain.us 6.478 20
-binaural.still.us 9.177 20
-binaural.moving.us 12.2 20
+# These three rows, the decode and the silent row below scaled
+# 2026-11-29, when the FIR went to vector kernels with AVX2 chosen at
+# run time (#411): the best of four on an AMD Ryzen 9 9950X,
+# alternating with the code before (1.62x, 1.39x, 1.37x and the decode
+# 1.66x as fast, silence 1.31x), applied to this machine's figures.
+binaural.plain.us 3.996 20
+binaural.still.us 6.621 20
+binaural.moving.us 8.899 20
 # The encode scaled 2026-11-29, when its channels went through one ramp
 # mix with AVX2 chosen at run time (#412): the best of four on an AMD
 # Ryzen 9 9950X, alternating with the code before (4.0x as fast),
 # applied to this machine's figure.
 bed.encode.us 0.3235 3
-bed.decode3.us 71.99 150
+bed.decode3.us 43.24 150
 direct.still.us 3.047 10
 direct.moving.us 3.564 10
 reverb.still.us 49.92 100
@@ -40,7 +45,7 @@ reverb.changing.us 53.22 100
 # silence after a signal, a minute of zeros settled first (bench_binaural),
 # with their signal rows' budgets; recorded 2026-10-20 as the voice
 # processors' silent rows below.
-binaural.silent.us 12.5 20
+binaural.silent.us 9.542 20
 direct.silent.us 3.038 10
 reverb.silent.us 52.04 100
 scene.build.ms 9.061 100
