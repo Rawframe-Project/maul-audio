@@ -290,9 +290,14 @@ static void Floors(maudEchoSuppressor* s, double echoFloor)
 // loop of float with no branch and no call, so that it vectorizes, its
 // exponentials and logarithms voice_dsp.h's (each within 2 ulp, the log
 // gain within 2e-5 of binary64). The SNRs are held to 1e30 on the way
-// into float, e^-v's exponent to 87, where it is already below float's
-// smallest normal, and the gain's logarithm between ln 1e-30 and 0, as
-// the floor's.
+// into float, and the gain's logarithm between ln 1e-30 and 0, as the
+// floor's. e^-v's exponent is held to 87, where e^-87 = 1.65e-38 is
+// still a normal float, just above the smallest: for v past 87 the
+// presence takes e^-87 for e^-v, a term of q / (1 - q) (1 + xi) e^-87
+// at most. With q at most 1 - 0.1 * 0.199 (the least frame probability
+// times the least share), q / (1 - q) <= 49.3, and with xi held to
+// 1e30, that moves the presence by under 1e-6, and the gain's logarithm
+// by under 7e-5 (0.0006 dB).
 static void Gains(maudEchoSuppressor* s)
 {
     const float present = (float)s->frameProbability;
