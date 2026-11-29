@@ -328,19 +328,33 @@ void maudReverbRunBaseline(const maudReverbLines* r, const maudReverbBank* k, co
     maudReverbRunWith(r, k, in, bed, count, false);
 }
 
-// A network's samples through the loop for this CPU (reverb_run.h),
-// asked every call: the test is a load or two.
-static void Run(Network* n, const Bank* k, const float* in, float* const* bed, uint32_t count)
+static maudReverbRunKernel* Kernel(void)
 {
-    const maudReverbLines lines = {n->lines, n->positions, n->lengths, n->s1, n->s2, n->encode};
 #if defined(MAUD_HAS_AVX2)
     if (maudCpuHasAvx2())
     {
-        maudReverbRunAvx2(&lines, k, in, bed, count);
-        return;
+        return maudReverbRunAvx2;
     }
 #endif
-    maudReverbRunBaseline(&lines, k, in, bed, count);
+    return maudReverbRunBaseline;
+}
+
+void maudReverbRun(const maudReverbLines* r, const maudReverbBank* k, const float* in,
+                   float* const* bed, uint32_t count)
+{
+    Kernel()(r, k, in, bed, count);
+}
+
+const char* maudReverbRunBackend(void)
+{
+    return Kernel() == maudReverbRunBaseline ? "baseline" : "avx2";
+}
+
+// A network's samples through the loop for this CPU (reverb_run.h).
+static void Run(Network* n, const Bank* k, const float* in, float* const* bed, uint32_t count)
+{
+    const maudReverbLines lines = {n->lines, n->positions, n->lengths, n->s1, n->s2, n->encode};
+    maudReverbRun(&lines, k, in, bed, count);
 }
 
 // After a block: the samples each line took in it and the filters'

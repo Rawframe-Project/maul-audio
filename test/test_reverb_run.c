@@ -4,13 +4,21 @@
 // The reverb network's loop (whitebox): random lines, filter states and
 // filters run 300 samples through the scalar loop below (the network's
 // arithmetic, line by line and in order), through the baseline's kernel
-// and through the kernel this CPU chose. The bed, the lines, their
+// and through maudReverbRun, the library's entry, which must choose the
+// AVX2 kernel on a machine with AVX2. The bed, the lines, their
 // positions and the filter states come out the same bits from all three.
 
 #include "reverb_run.h"
 #include "test_harness.h"
 
 #include <string.h>
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 enum
 {
@@ -134,22 +142,29 @@ static void Run(Copy* c, maudReverbRunKernel* kernel)
     kernel(&r, &s_bank, s_in, bed, FRAMES);
 }
 
-static void Chosen(const maudReverbLines* r, const maudReverbBank* k, const float* in,
-                   float* const* bed, uint32_t count)
+// Whether this machine runs AVX2 and FMA3, asked apart from the
+// library (whose answer depends on how it was built), so that a library
+// that left its AVX2 kernel out, or never chose it, fails here on such a
+// machine.
+static bool MachineHasAvx2(void)
 {
-#if defined(MAUD_HAS_AVX2)
-    if (maudCpuHasAvx2())
-    {
-        maudReverbRunAvx2(r, k, in, bed, count);
-        return;
-    }
+#if (defined(__x86_64__) || defined(_M_X64)) && !defined(MAUL_AUDIO_SIMD_FORCE_SCALAR)
+#if defined(_WIN32)
+    return IsProcessorFeaturePresent(40) != 0; // PF_AVX2_INSTRUCTIONS_AVAILABLE
+#else
+    return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
 #endif
-    maudReverbRunBaseline(r, k, in, bed, count);
+#else
+    return false;
+#endif
 }
 
 int main(void)
 {
-    printf("kernels chosen: %s\n", maudCpuHasAvx2() ? "avx2" : "baseline");
+    const char* backend = maudReverbRunBackend();
+    printf("kernels chosen: %s\n", backend);
+    CHECK(!MachineHasAvx2() || strcmp(backend, "avx2") == 0,
+          "the AVX2 kernel chosen on a machine with AVX2");
     Fill(&s_start.lines[0][0], sizeof(s_start.lines) / sizeof(float), 1.0f);
     Fill(&s_start.s1[0][0], sizeof(s_start.s1) / sizeof(float), 0.1f);
     Fill(&s_start.s2[0][0], sizeof(s_start.s2) / sizeof(float), 0.1f);
@@ -168,7 +183,7 @@ int main(void)
         s_lengths[i] = LENGTH - (uint32_t)i;
         s_start.positions[i] = (uint32_t)(7 * i) % s_lengths[i];
     }
-    maudReverbRunKernel* kernels[3] = {Scalar, maudReverbRunBaseline, Chosen};
+    maudReverbRunKernel* kernels[3] = {Scalar, maudReverbRunBaseline, maudReverbRun};
     for (int k = 0; k < 3; ++k)
     {
         s_copies[k] = s_start;

@@ -63,6 +63,15 @@ extern maudReverbRunKernel maudReverbRunBaseline;
 extern maudReverbRunKernel maudReverbRunAvx2;
 #endif
 
+// The loop for this CPU: the AVX2 kernel where the library built it and
+// cpu_avx2.h finds AVX2, the baseline's otherwise, asked every call (the
+// test is a load or two). The library's one entry, which tests call too.
+void maudReverbRun(const maudReverbLines* r, const maudReverbBank* k, const float* in,
+                   float* const* bed, uint32_t count);
+
+// The kernel maudReverbRun runs on this CPU: "avx2" or "baseline".
+const char* maudReverbRunBackend(void);
+
 // The lines' filters at width w (4 or 8) on v in place, then their gains.
 static inline void maudReverbFilter(const maudReverbLines* r, const maudReverbBank* k, float* v,
                                     bool wide)
