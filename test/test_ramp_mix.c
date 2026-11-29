@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
 //
-// The ramp mix (whitebox): 16 outputs, ramps rising, falling, flat,
-// crossing zero and held at their ends, over frame counts from 1 to
-// 1,000 (each width's tail included) and a count past a chunk. Every
-// output is the scalar loop's bits (out += maudRampGain(...) * in), by
-// the kernels this CPU chose and by the baseline's, which therefore
-// agree bit for bit.
+// The ramp mix (whitebox): 1, 9, 16 and 17 outputs (odd counts leave
+// one output to the single-output path where AVX2 pairs the rest),
+// ramps rising, falling, flat, crossing zero and held at their ends,
+// over frame counts from 1 to 1,000 (each width's tail included) and a
+// count past a chunk. Every output is the scalar loop's bits (out +=
+// maudRampGain(...) * in), by the kernels this CPU chose and by the
+// baseline's, which therefore agree bit for bit.
 
 #include "ramp.h"
 #include "ramp_mix.h"
@@ -16,7 +17,7 @@
 
 enum
 {
-    OUTPUTS = 16,
+    OUTPUTS = 17,
     MOST = 1000
 };
 
@@ -35,9 +36,9 @@ static float Random(void)
 }
 
 // Each output's ramp: from a to b over frames, as the encoders make it.
-static void Ramps(maudRampTarget* targets, float (*out)[MOST], uint32_t frames)
+static void Ramps(maudRampTarget* targets, float (*out)[MOST], uint32_t outputs, uint32_t frames)
 {
-    for (uint32_t c = 0; c < OUTPUTS; ++c)
+    for (uint32_t c = 0; c < outputs; ++c)
     {
         float a = Random();
         float b = c % 4 == 0 ? a : (c % 4 == 1 ? -a : Random());
@@ -46,14 +47,14 @@ static void Ramps(maudRampTarget* targets, float (*out)[MOST], uint32_t frames)
     }
 }
 
-static void TestBits(uint32_t frames)
+static void TestBits(uint32_t outputs, uint32_t frames)
 {
     maudRampTarget targets[OUTPUTS];
     for (uint32_t n = 0; n < frames; ++n)
     {
         s_in[n] = Random();
     }
-    for (uint32_t c = 0; c < OUTPUTS; ++c)
+    for (uint32_t c = 0; c < outputs; ++c)
     {
         for (uint32_t n = 0; n < frames; ++n)
         {
@@ -64,8 +65,8 @@ static void TestBits(uint32_t frames)
         }
     }
     uint32_t seed = s_seed;
-    Ramps(targets, s_expected, frames);
-    for (uint32_t c = 0; c < OUTPUTS; ++c)
+    Ramps(targets, s_expected, outputs, frames);
+    for (uint32_t c = 0; c < outputs; ++c)
     {
         const maudRampTarget* t = &targets[c];
         for (uint32_t n = 0; n < frames; ++n)
@@ -74,18 +75,18 @@ static void TestBits(uint32_t frames)
         }
     }
     s_seed = seed;
-    Ramps(targets, s_mixed, frames);
-    maudMixRamps(targets, OUTPUTS, s_in, frames, true);
+    Ramps(targets, s_mixed, outputs, frames);
+    maudMixRamps(targets, outputs, s_in, frames, true);
     s_seed = seed;
-    Ramps(targets, s_baseline, frames);
+    Ramps(targets, s_baseline, outputs, frames);
     for (uint32_t n = 0; n < frames; ++n)
     {
         s_place[n] = maudFramePlace(n, true);
     }
-    maudRampMixBaseline(targets, OUTPUTS, s_in, s_place, 0, frames);
+    maudRampMixBaseline(targets, outputs, s_in, s_place, 0, frames);
     bool mixed = true;
     bool baseline = true;
-    for (uint32_t c = 0; c < OUTPUTS; ++c)
+    for (uint32_t c = 0; c < outputs; ++c)
     {
         size_t bytes = frames * sizeof(float);
         mixed = mixed && memcmp(s_mixed[c], s_expected[c], bytes) == 0;
@@ -98,12 +99,16 @@ static void TestBits(uint32_t frames)
 int main(void)
 {
     printf("kernels chosen: %s\n", maudRampMixBackend());
-    for (uint32_t frames = 1; frames <= 40; ++frames)
+    const uint32_t counts[] = {1, 9, 16, 17};
+    for (uint32_t k = 0; k < sizeof(counts) / sizeof(counts[0]); ++k)
     {
-        TestBits(frames);
+        for (uint32_t frames = 1; frames <= 40; ++frames)
+        {
+            TestBits(counts[k], frames);
+        }
+        TestBits(counts[k], 255);
+        TestBits(counts[k], 480);
+        TestBits(counts[k], MOST);
     }
-    TestBits(255);
-    TestBits(480);
-    TestBits(MOST);
     return s_failures == 0 ? 0 : 1;
 }
