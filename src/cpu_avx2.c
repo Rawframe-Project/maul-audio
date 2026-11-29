@@ -26,8 +26,9 @@ bool maudCpuHasAvx2(void)
 #if defined(_WIN32)
     // Read from the shared page the kernel fills at boot, and set only
     // where the kernel saves AVX's registers. FMA3 is not asked: the
-    // kernels use no fused multiply-add (no MulAdd, contraction off),
-    // and every CPU that reports AVX2 to Windows has it.
+    // build passes -ffp-contract=off and no AVX2 kernel calls simd.h's
+    // MulAdd, so no fused multiply-add is ever emitted. A later kernel
+    // that adds MulAdd must add the FMA3 check here.
     return IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE) != 0;
 #else
     // The runtime's record of cpuid and xgetbv, made once at start: the
