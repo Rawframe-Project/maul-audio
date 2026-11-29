@@ -271,11 +271,32 @@ void maudDestroyNoiseSuppressor(maudNoiseSuppressor* suppressor)
     }
 }
 
+// The sum of count floats in double, in four running sums (index mod 4)
+// added at the end, so that the adds overlap instead of each waiting on
+// the one before; the order is fixed, so the sum is too.
+static double Sum(const float* values, uint32_t count)
+{
+    double part[4] = {0.0, 0.0, 0.0, 0.0};
+    uint32_t k = 0;
+    for (; k + 4 <= count; k += 4)
+    {
+        for (uint32_t j = 0; j < 4; ++j)
+        {
+            part[j] += (double)values[k + j];
+        }
+    }
+    for (; k < count; ++k)
+    {
+        part[k % 4] += (double)values[k];
+    }
+    return (part[0] + part[1]) + (part[2] + part[3]);
+}
+
 // The frame's gains from its mean power, then the noise's update, bin
 // by bin with no branch and no call, so that the loop vectorizes. Each
 // bin's speech presence probability is guarded against stagnation; its
 // gain is OM-LSA's under that probability, against the noise before
-// this frame's update. The presences add up in order afterwards.
+// this frame's update. The presences add up afterwards (Sum).
 static void Gains(maudNoiseSuppressor* s)
 {
     if (s->frames == 0)
@@ -330,23 +351,16 @@ static void Gains(maudNoiseSuppressor* s)
         float updated = (float)ALPHA_NOISE * noise[k] + (float)(1.0 - ALPHA_NOISE) * expected;
         noise[k] = updated > (float)MAUD_TINY ? updated : (float)MAUD_TINY;
     }
-    double speech = 0.0;
-    for (uint32_t k = 0; k < s->bins; ++k)
-    {
-        speech += (double)presence[k];
-    }
-    s->speech = (float)(speech / s->bins);
+    s->speech = (float)(Sum(presence, s->bins) / s->bins);
 }
 
 // The noise's level in dBFS from its spectrum: Parseval over the
 // window's energy (its squares add to the hop).
 static float NoiseDbfs(const maudNoiseSuppressor* s)
 {
-    double sum = (double)s->noise[0] + (double)s->noise[s->bins - 1];
-    for (uint32_t k = 1; k + 1 < s->bins; ++k)
-    {
-        sum += 2.0 * (double)s->noise[k];
-    }
+    // The bins between the ends stand for two each.
+    double ends = (double)s->noise[0] + (double)s->noise[s->bins - 1];
+    double sum = 2.0 * Sum(s->noise, s->bins) - ends;
     double meanSquare = sum / ((double)s->size * (double)s->hop);
     return (float)fmax(10.0 * log10(meanSquare + 1e-12), -120.0);
 }
@@ -425,16 +439,29 @@ static void Process(maudNoiseSuppressor* s)
     s->frames += 1;
 }
 
-static float Filter(const Biquad* f, BiquadState* z, float in)
+// The high-pass over a run of one channel's samples (every stride-th of
+// in) into out. Its state stays in locals for the run, and the last
+// output's term comes last, so that from one output to the next is one
+// multiplication, one subtraction and the flush; the rest of each sum
+// is ready before.
+static void Filter(const Biquad* f, BiquadState* z, const float* in, size_t stride, float* out,
+                   uint32_t count)
 {
-    double x = (double)in;
-    double y =
-        maudFlushDouble(f->b0 * x + f->b1 * z->x1 + f->b2 * z->x2 - f->a1 * z->y1 - f->a2 * z->y2);
-    z->x2 = z->x1;
-    z->x1 = x;
-    z->y2 = z->y1;
-    z->y1 = y;
-    return (float)y;
+    double x1 = z->x1;
+    double x2 = z->x2;
+    double y1 = z->y1;
+    double y2 = z->y2;
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        double x = (double)in[i * stride];
+        double y = maudFlushDouble(f->b0 * x + f->b1 * x1 + f->b2 * x2 - f->a2 * y2 - f->a1 * y1);
+        x2 = x1;
+        x1 = x;
+        y2 = y1;
+        y1 = y;
+        out[i] = (float)y;
+    }
+    *z = (BiquadState){x1, x2, y1, y2};
 }
 
 maudResult maudNoiseSuppressor_Suppress(maudNoiseSuppressor* suppressor, float* frames,
@@ -450,17 +477,38 @@ maudResult maudNoiseSuppressor_Suppress(maudNoiseSuppressor* suppressor, float* 
         return maud_errorInvalid;
     }
     maudNoiseSuppressor* s = suppressor;
-    for (uint32_t i = 0; i < frameCount; ++i)
+    // A run at a time, up to the hop's end: each channel's input, filtered,
+    // joins the pending hop, and the ready hop goes out in its place.
+    uint32_t channels = s->channels;
+    for (uint32_t done = 0; done < frameCount;)
     {
-        for (uint32_t c = 0; c < s->channels; ++c)
+        uint32_t left = s->hop - s->position;
+        uint32_t run = frameCount - done < left ? frameCount - done : left;
+        float* block = frames + (size_t)done * channels;
+        for (uint32_t c = 0; c < channels; ++c)
         {
-            float* sample = &frames[(size_t)i * s->channels + c];
             size_t at = (size_t)c * s->hop + s->position;
-            float in = s->highPass ? Filter(&s->filter, &s->filterState[c], *sample) : *sample;
-            *sample = s->ready[at];
-            s->pending[at] = in;
+            float* pending = s->pending + at;
+            const float* ready = s->ready + at;
+            if (s->highPass)
+            {
+                Filter(&s->filter, &s->filterState[c], block + c, channels, pending, run);
+            }
+            else
+            {
+                for (uint32_t i = 0; i < run; ++i)
+                {
+                    pending[i] = block[(size_t)i * channels + c];
+                }
+            }
+            for (uint32_t i = 0; i < run; ++i)
+            {
+                block[(size_t)i * channels + c] = ready[i];
+            }
         }
-        if (++s->position == s->hop)
+        done += run;
+        s->position += run;
+        if (s->position == s->hop)
         {
             s->position = 0;
             Process(s);
