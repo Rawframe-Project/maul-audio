@@ -50,7 +50,7 @@ static double Run(const maudHrtf* hrtf, bool moving, bool nearField)
     double best = 1e9;
     for (int run = 0; run < 5; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int block = 0; block < BLOCKS; ++block)
         {
             float angle = moving ? 0.01f * (float)block : 0.5f;
@@ -60,7 +60,7 @@ static double Run(const maudHrtf* hrtf, bool moving, bool nearField)
                 return 0.0;
             }
         }
-        double elapsed = Seconds() - start;
+        double elapsed = BenchSeconds() - start;
         best = elapsed < best ? elapsed : best;
     }
     maudDestroyBinaural(effect);
@@ -91,7 +91,7 @@ static void RunBed(const maudHrtf* hrtf)
     double decode = 1e9;
     for (int run = 0; run < 5; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int block = 0; block < BLOCKS; ++block)
         {
             float angle = 0.01f * (float)block;
@@ -102,7 +102,7 @@ static void RunBed(const maudHrtf* hrtf)
                 return;
             }
         }
-        double middle = Seconds();
+        double middle = BenchSeconds();
         for (int block = 0; block < BLOCKS; ++block)
         {
             if (maudBinauralDecoder_Decode(decoder, (const float* const*)bed, out, FRAMES) !=
@@ -111,7 +111,7 @@ static void RunBed(const maudHrtf* hrtf)
                 return;
             }
         }
-        double end = Seconds();
+        double end = BenchSeconds();
         encode = middle - start < encode ? middle - start : encode;
         decode = end - middle < decode ? end - middle : decode;
     }
@@ -143,7 +143,7 @@ static void RunDirect(void)
             params.transmission[0] = 0.5f;
             params.transmission[1] = 0.2f;
             params.transmission[2] = 0.05f;
-            double start = Seconds();
+            double start = BenchSeconds();
             for (int block = 0; block < BLOCKS; ++block)
             {
                 params.distance = moving ? 27.5f + 22.5f * sinf(0.004f * (float)block) : 20.0f;
@@ -152,7 +152,7 @@ static void RunDirect(void)
                     return;
                 }
             }
-            double elapsed = Seconds() - start;
+            double elapsed = BenchSeconds() - start;
             best = elapsed < best ? elapsed : best;
         }
         printf("direct effect, %-14s %7.2f us per 10 ms block\n", moving ? "moving" : "still",
@@ -178,7 +178,7 @@ static void RunReverb(void)
         double best = 1e9;
         for (int run = 0; run < 3; ++run)
         {
-            double start = Seconds();
+            double start = BenchSeconds();
             for (int block = 0; block < BLOCKS / 10; ++block)
             {
                 float t = changing ? 1.0f + 0.001f * (float)(block % 100) : 1.0f;
@@ -192,7 +192,7 @@ static void RunReverb(void)
                     return;
                 }
             }
-            double elapsed = Seconds() - start;
+            double elapsed = BenchSeconds() - start;
             best = elapsed < best ? elapsed : best;
         }
         printf("reverb, %-17s %7.2f us per 10 ms block\n", changing ? "times changing" : "still",
@@ -278,12 +278,12 @@ static void RunSilent(const maudHrtf* hrtf, Effect which, const char* name, cons
     double best = 1e9;
     for (int run = 0; run < 5 && !failed; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int b = 0; b < blocks && !failed; ++b)
         {
             failed = Step(&e, which) != maud_success;
         }
-        double elapsed = Seconds() - start;
+        double elapsed = BenchSeconds() - start;
         best = elapsed < best ? elapsed : best;
     }
     if (!failed)
@@ -310,12 +310,12 @@ static void RunLoad(size_t count)
         for (int run = 0; run < 5; ++run)
         {
             maudHrtf* hrtf = nullptr;
-            double start = Seconds();
+            double start = BenchSeconds();
             if (maudLoadHrtf(&def, &hrtf) != maud_success)
             {
                 return;
             }
-            double elapsed = Seconds() - start;
+            double elapsed = BenchSeconds() - start;
             best = elapsed < best ? elapsed : best;
             maudDestroyHrtf(hrtf);
         }

@@ -72,7 +72,7 @@ static void Render(bool objects)
     double best = 1e9;
     for (int run = 0; run < 5; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int b = 0; b < BLOCKS; ++b)
         {
             for (uint32_t i = 0; objects && i < OBJECTS; ++i)
@@ -88,7 +88,7 @@ static void Render(bool objects)
                 return;
             }
         }
-        double elapsed = Seconds() - start;
+        double elapsed = BenchSeconds() - start;
         best = elapsed < best ? elapsed : best;
     }
     double micro = best / BLOCKS * 1e6;
@@ -124,7 +124,7 @@ static void Duplex(void)
     double best = 1e9;
     for (int run = 0; run < 5; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int b = 0; b < BLOCKS; ++b)
         {
             if (maudStream_Feed(context, stream, s_input, BLOCK) != maud_success ||
@@ -134,7 +134,7 @@ static void Duplex(void)
                 return;
             }
         }
-        double elapsed = Seconds() - start;
+        double elapsed = BenchSeconds() - start;
         best = elapsed < best ? elapsed : best;
     }
     double micro = best / BLOCKS * 1e6;
@@ -152,13 +152,13 @@ static void Convert(maudSampleKind kind, const char* name, const char* key)
     double best = 1e9;
     for (int run = 0; run < 5; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int b = 0; b < BLOCKS; ++b)
         {
             maudFloatToSamples(s_integers, s_frames, 2 * BLOCK, kind);
             maudSamplesToFloat(s_frames, s_integers, 2 * BLOCK, kind);
         }
-        double elapsed = Seconds() - start;
+        double elapsed = BenchSeconds() - start;
         best = elapsed < best ? elapsed : best;
     }
     double micro = best / BLOCKS * 1e6;

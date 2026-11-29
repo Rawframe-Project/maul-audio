@@ -44,7 +44,7 @@ static void Poses(void)
     double best = 1e9;
     for (int run = 0; run < 7; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int frame = 0; frame < FRAMES; ++frame)
         {
             for (int i = 0; i < SOURCES; ++i)
@@ -56,7 +56,7 @@ static void Poses(void)
                 }
             }
         }
-        double elapsed = Seconds() - start;
+        double elapsed = BenchSeconds() - start;
         best = elapsed < best ? elapsed : best;
     }
     printf("poses: %.3f us a frame for %d sources\n", best / FRAMES * 1e6, SOURCES);
@@ -77,12 +77,12 @@ static void Drain(void)
     double best = 1e9;
     for (int run = 0; run < 7; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int i = 0; i < DRAINS; ++i)
         {
             (void)maudContext_NextNotification(context, &notification);
         }
-        double elapsed = Seconds() - start;
+        double elapsed = BenchSeconds() - start;
         best = elapsed < best ? elapsed : best;
     }
     printf("drain: %.2f ns an empty notification queue\n", best / DRAINS * 1e9);

@@ -60,7 +60,7 @@ static void Pan(void)
     double best = 1e9;
     for (int run = 0; run < 5; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int b = 0; b < BLOCKS; ++b)
         {
             for (int i = 0; i < SOURCES; ++i)
@@ -73,7 +73,7 @@ static void Pan(void)
                 }
             }
         }
-        double elapsed = Seconds() - start;
+        double elapsed = BenchSeconds() - start;
         best = elapsed < best ? elapsed : best;
     }
     double micro = best / BLOCKS * 1e6;
@@ -109,7 +109,7 @@ static void Decode(void)
     double best = 1e9;
     for (int run = 0; run < 5; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int b = 0; b < BLOCKS; ++b)
         {
             if (maudSpeakerDecoder_Decode(decoder, bed, out, BLOCK) != maud_success)
@@ -117,7 +117,7 @@ static void Decode(void)
                 return;
             }
         }
-        double elapsed = Seconds() - start;
+        double elapsed = BenchSeconds() - start;
         best = elapsed < best ? elapsed : best;
     }
     double micro = best / BLOCKS * 1e6;
