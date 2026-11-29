@@ -3,6 +3,15 @@
 # the binaural renderer and the ambisonic bed on the shipped HRTF set,
 # acoustic scenes and the speaker paths (the Spatial part); the guarded
 # control calls (both).
+
+# The benchmarks' clock (bench_clock.h) is clock_gettime, which a strict
+# C23 build declares only when asked for POSIX, on systems other than
+# Darwin; it is asked here for the targets made below and for the
+# family's benchmark, made before this file.
+if(UNIX AND NOT APPLE)
+    add_compile_definitions(_POSIX_C_SOURCE=200809L)
+    target_compile_definitions(${PROJECT_NAME}_bench PRIVATE _POSIX_C_SOURCE=200809L)
+endif()
 if(MAUL_AUDIO_DEVICE)
     add_executable(${PROJECT_NAME}_bench_voice bench_voice.c)
     target_link_libraries(${PROJECT_NAME}_bench_voice PRIVATE ${PROJECT_NAME})

@@ -5,10 +5,11 @@
 // at 48 kHz) in stereo, 5.1 and 7.1.4. Prints the best of five runs in
 // millions of samples per second.
 
+#include "bench_clock.h"
+
 #include "maul-audio/buffer.h"
 
 #include <stdio.h>
-#include <time.h>
 
 #define FRAMES       480
 #define MAX_CHANNELS 12
@@ -16,13 +17,6 @@
 
 static float s_planar[MAX_CHANNELS][FRAMES];
 static float s_interleaved[MAX_CHANNELS * FRAMES];
-
-static double Seconds(void)
-{
-    struct timespec now;
-    timespec_get(&now, TIME_UTC);
-    return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
-}
 
 static double Run(uint32_t channelCount, bool interleave)
 {

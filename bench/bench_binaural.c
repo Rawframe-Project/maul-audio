@@ -17,6 +17,7 @@
 #define _CRT_SECURE_NO_WARNINGS
 
 #include "baseline.h"
+#include "bench_clock.h"
 
 #include "maul-audio/ambisonics.h"
 #include "maul-audio/binaural.h"
@@ -25,7 +26,6 @@
 
 #include <math.h>
 #include <stdio.h>
-#include <time.h>
 
 #define FRAMES 480
 #define BLOCKS 20000
@@ -34,13 +34,6 @@ static unsigned char s_bytes[900000];
 static float s_in[FRAMES];
 static float s_left[FRAMES];
 static float s_right[FRAMES];
-
-static double Seconds(void)
-{
-    struct timespec now;
-    timespec_get(&now, TIME_UTC);
-    return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
-}
 
 static double Run(const maudHrtf* hrtf, bool moving, bool nearField)
 {
