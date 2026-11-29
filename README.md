@@ -21,7 +21,7 @@ It owns no mixer, voices or decoders: the program mixes, and the library moves i
 | A source into the third-order bed | 1.3 us | about 7,700 sources |
 | The bed decoded binaurally | 72 us | once per listener |
 | A reverb | 53 us | about 190 reverbs |
-| Noise suppression, mono (16 kHz, 48 kHz) | 20, 41 us | |
+| Noise suppression, mono (16 kHz, 48 kHz) | 7.3, 16.1 us | |
 | Echo cancellation, mono (16 kHz, 48 kHz) | 27, 76 us | |
 
 Per 10 ms of 48 kHz audio on one core of an AMD Ryzen 9 5900X (Linux, Clang 20, Release).

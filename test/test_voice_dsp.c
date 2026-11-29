@@ -71,5 +71,47 @@ int main(void)
     maudBiquad held2 = {.z1 = 0.5f, .z2 = 0.0f};
     maudFlushBiquad(&held2);
     CHECK(held.z2 == 0.5f && held2.z1 == 0.5f, "a flush needs both states tiny");
+    // The float functions against binary64 references, over every range
+    // their callers reach, in a million steps each.
+    double worstExp = 0.0;
+    for (int i = 0; i <= 1000000; ++i)
+    {
+        float at = -87.0f + 175.0f * (float)i / 1000000.0f;
+        worstExp = fmax(worstExp, fabs((double)maudVoiceExp(at) / exp((double)at) - 1.0));
+    }
+    printf("exp: worst %.2e relative\n", worstExp);
+    CHECK(worstExp < 3e-7, "the float exponential within 3e-7");
+    CHECK(maudVoiceExp(-1000.0f) > 0.0f && isfinite(maudVoiceExp(1000.0f)),
+          "the exponential clamped, never zero or infinite");
+    // The logarithm's error in units of its result's last place (at least
+    // that of 1): a float result near -69 carries 8e-6 absolute anyway.
+    double worstLog = 0.0;
+    for (int i = 0; i <= 1000000; ++i)
+    {
+        float point = (float)pow(10.0, -30.0 + 60.0 * (double)i / 1000000.0);
+        double reference = log((double)point);
+        double ulp = (double)nextafterf((float)fmax(fabs(reference), 1.0), INFINITY) -
+                     fmax(fabs(reference), 1.0);
+        worstLog = fmax(worstLog, fabs((double)maudVoiceLog(point) - reference) / ulp);
+    }
+    printf("log: worst %.2f ulp\n", worstLog);
+    CHECK(worstLog < 2.0, "the float logarithm within 2 ulp");
+    // OM-LSA's log gain against ln(xi / (1 + xi)) + E1(v) / 2 in binary64,
+    // over the a priori SNRs and posterior SNRs the suppressors see.
+    double worstGain = 0.0;
+    for (int i = 0; i <= 1000; ++i)
+    {
+        for (int j = 0; j <= 1000; ++j)
+        {
+            float xi = (float)pow(10.0, -2.6 + 6.6 * (double)i / 1000.0);
+            float gamma = (float)pow(10.0, -4.0 + 10.0 * (double)j / 1000.0);
+            float v = gamma * xi / (1.0f + xi);
+            double reference = log((double)xi / (1.0 + (double)xi)) +
+                               0.5 * maudExpIntegral(fmax((double)v, 1e-10));
+            worstGain = fmax(worstGain, fabs((double)maudLogLsaGain(xi, v) - reference));
+        }
+    }
+    printf("OM-LSA log gain: worst %.2e absolute\n", worstGain);
+    CHECK(worstGain < 2e-5, "the log gain within 2e-5 (a gain within 0.0002 dB)");
     return s_failures == 0 ? 0 : 1;
 }
