@@ -14,6 +14,7 @@
 #include "allocator.h"
 #include "overlap.h"
 #include "ramp.h"
+#include "ramp_mix.h"
 #include "spherical_harmonics.h"
 
 #include "maul-audio/speakers.h"
@@ -434,18 +435,6 @@ MAUD_NODISCARD static bool OverlapsSource(const maudSpeakerPanner* panner, const
     return false;
 }
 
-// One speaker's share of the source, its gain ramped across the block.
-static inline void AddRamped(float* out, const float* in, float a, float b, float step,
-                             uint32_t frames, bool isSigned)
-{
-    float low = a < b ? a : b;
-    float high = a < b ? b : a;
-    for (uint32_t n = 0; n < frames; ++n)
-    {
-        out[n] += maudRampGain(a, step, low, high, n, isSigned) * in[n];
-    }
-}
-
 maudResult maudSpeakerPanner_Pan(const maudSpeakerPanner* panner, const maudPanSource* from,
                                  const maudPanSource* to, const float* samples,
                                  float* const* channels, uint32_t frameCount)
@@ -459,6 +448,11 @@ maudResult maudSpeakerPanner_Pan(const maudSpeakerPanner* panner, const maudPanS
     float end[MAX_CHANNELS];
     Gains(panner, from->direction, start);
     Gains(panner, to->direction, end);
+    // Each speaker's gain ramps across the block, every speaker in one mix
+    // (ramp_mix.h); a ramp whose change does not fit a float is taken in
+    // double, on its own.
+    maudRampTarget ramps[MAX_CHANNELS];
+    uint32_t count = 0;
     for (uint32_t c = 0; c < panner->channels; ++c)
     {
         float a = start[c] * from->gain;
@@ -476,14 +470,8 @@ maudResult maudSpeakerPanner_Pan(const maudSpeakerPanner* panner, const maudPanS
             continue;
         }
         float step = frameCount > 0 ? (b - a) / (float)frameCount : 0.0f;
-        if (maudRampSigned(frameCount))
-        {
-            AddRamped(channels[c], samples, a, b, step, frameCount, true);
-        }
-        else
-        {
-            AddRamped(channels[c], samples, a, b, step, frameCount, false);
-        }
+        ramps[count++] = (maudRampTarget){channels[c], a, step, a < b ? a : b, a < b ? b : a};
     }
+    maudMixRamps(ramps, count, samples, frameCount, maudRampSigned(frameCount));
     return maud_success;
 }

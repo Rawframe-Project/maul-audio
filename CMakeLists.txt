@@ -94,6 +94,7 @@ set(MAUL_AUDIO_BASE_SOURCES
     src/base.c
     src/buffer.c
     src/cpu.c
+    src/cpu_avx2.c
     src/fft.c
     src/fpenv.c
     src/layout.c
@@ -161,6 +162,8 @@ set(MAUL_AUDIO_SPATIAL_SOURCES
     src/probe_bake.c
     src/probe_graph.c
     src/probe_sets.c
+    src/ramp_mix.c
+    src/ramp_mix_avx2.c
     src/reflection_response.c
     src/reflections.c
     src/reverb_estimate.c
@@ -182,11 +185,11 @@ if(MAUL_AUDIO_SPATIAL)
     target_sources(maul-audio PRIVATE ${MAUL_AUDIO_SPATIAL_SOURCES})
 endif()
 maul_configure_library(maul-audio)
-# The real FFT's AVX2 kernels: on x86-64 their file is built with AVX2's
-# and FMA3's flags and MAUD_FFT_AVX2 tells both kernel files they exist;
-# real_fft_kernel.c chooses them at run time on a CPU that has both. A
-# universal macOS build passes the flags to its x86-64 slice alone; the
-# file is empty on any other target.
+# The AVX2 kernels (cpu_avx2.h): on x86-64 their files are built with
+# AVX2's and FMA3's flags and MAUD_AVX2 tells the library they exist;
+# each is chosen at run time on a CPU that has both. A universal macOS
+# build passes the flags to its x86-64 slice alone; the files are empty
+# on any other target.
 set(MAUL_AUDIO_AVX2_FLAGS "")
 if(APPLE AND CMAKE_OSX_ARCHITECTURES)
     if("x86_64" IN_LIST CMAKE_OSX_ARCHITECTURES)
@@ -200,10 +203,13 @@ elseif(CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT EMSCRIPTEN
         set(MAUL_AUDIO_AVX2_FLAGS -mavx2 -mfma)
     endif()
 endif()
+set(MAUL_AUDIO_AVX2_SOURCES src/real_fft_kernel_avx2.c)
+if(MAUL_AUDIO_SPATIAL)
+    list(APPEND MAUL_AUDIO_AVX2_SOURCES src/ramp_mix_avx2.c)
+endif()
 if(MAUL_AUDIO_AVX2_FLAGS)
-    set_source_files_properties(src/real_fft_kernel.c src/real_fft_kernel_avx2.c PROPERTIES
-        COMPILE_DEFINITIONS MAUD_FFT_AVX2=1)
-    set_source_files_properties(src/real_fft_kernel_avx2.c PROPERTIES
+    target_compile_definitions(maul-audio PRIVATE MAUD_AVX2=1)
+    set_source_files_properties(${MAUL_AUDIO_AVX2_SOURCES} PROPERTIES
         COMPILE_OPTIONS "${MAUL_AUDIO_AVX2_FLAGS}")
 endif()
 # With Emscripten's defaults a failed allocation aborts the module before
@@ -387,6 +393,7 @@ if(MAUL_AUDIO_BUILD_TESTS)
         maul_add_test(band_eq WHITEBOX)
         maul_add_test(octave_eq WHITEBOX)
         maul_add_test(partitioned WHITEBOX)
+        maul_add_test(ramp_mix WHITEBOX)
         maul_add_test(staged WHITEBOX)
         maul_add_test(path_refine WHITEBOX)
         maul_add_test(path_search WHITEBOX)

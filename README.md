@@ -18,7 +18,7 @@ It owns no mixer, voices or decoders: the program mixes, and the library moves i
 | A binaural source, moving | 12.2 us | about 820 sources |
 | A binaural source, still (with the near field) | 6.5 (9.2) us | about 1,500 (1,100) sources |
 | A source's direct effects (air absorption, a wall's transmission), moving | 3.6 us | about 2,800 sources |
-| A source into the third-order bed | 1.3 us | about 7,700 sources |
+| A source into the third-order bed | 0.3 us | about 31,000 sources |
 | The bed decoded binaurally | 72 us | once per listener |
 | A reverb | 53 us | about 190 reverbs |
 | Noise suppression, mono (16 kHz, 48 kHz) | 4.9, 11.7 us | |

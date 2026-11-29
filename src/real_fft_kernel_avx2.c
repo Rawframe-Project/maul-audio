@@ -9,7 +9,7 @@
 #include "real_fft_kernel.h"
 #include "real_fft_stages.h"
 
-#if defined(MAUD_FFT_HAS_AVX2)
+#if defined(MAUD_HAS_AVX2)
 
 static void Time(float* re, float* im, const float* wr, const float* wi, uint32_t m)
 {

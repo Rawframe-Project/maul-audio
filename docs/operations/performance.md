@@ -43,7 +43,7 @@ Recorded on an AMD Ryzen 9 9950X, Ubuntu 24.04 under WSL 2, clang 20, Release. T
 | Binaural source, still | 4.42 us, 262 instr/frame | Steam Audio, nearest: 1.99 us, 114 | 2.22 |
 | Binaural source, moving | 6.51 us, 349 | Steam Audio, bilinear: 4.17 us, 238 | 1.56 |
 | Binaural source, moving, with the near field | 8.12 us, 381 | (Steam Audio has none) | |
-| A source into the third-order bed | 1.91 us, 96 | Steam Audio: 0.61 us, 35; Resonance Audio, a source's share: 1.66 us, 82 | 3.12; 1.15 |
+| A source into the third-order bed | 0.459 us, 30 | Steam Audio: 0.593 us, 35; Resonance Audio, a source's share: 1.75 us, 82 | 0.77; 0.26 |
 | The third-order bed decoded binaurally | 48.7 us, 2,920 | Steam Audio: 32.2 us, 1,840; Resonance Audio, its bed's share: 63.7 us, 4,229 | 1.51; 0.77 |
 | A reverb | 35.4 us, 1,795 | Steam Audio, parametric: 24.1 us, 907; Resonance Audio's room effects: 34.4 us, 1,890 | 1.47; 1.03 |
 | Noise suppression, 16 kHz | 3.79 us, 359 | WebRTC: 4.38 us, 464; SpeexDSP: 5.93 us, 473 | 0.87 |
@@ -53,7 +53,7 @@ Recorded on an AMD Ryzen 9 9950X, Ubuntu 24.04 under WSL 2, clang 20, Release. T
 
 Resonance Audio's shares come from its pipeline with 1 and 16 moving sources: a source's share is the difference over 15 sources, its bed's the rest. Its room effects are the difference its reverb and early reflections make to one source. SpeexDSP's echo canceller is a single adaptive filter without WebRTC's or maul-audio's delay estimation and residual suppression, so it is listed but not a target.
 
-Instruction counts are not cycles: Steam Audio's AVX-512 instructions each do sixteen floats' work where maul-audio's SSE2 ones do four (eight in its FFT on an AVX2 CPU), and the 9950X runs both at about the same rate. Part of every gap to Steam Audio is that width.
+Instruction counts are not cycles: Steam Audio's AVX-512 instructions each do sixteen floats' work where maul-audio's SSE2 ones do four (eight in its FFT and its ramp mixes on an AVX2 CPU), and the 9950X runs both at about the same rate. Part of every gap to Steam Audio is that width.
 
 ## Targets
 
@@ -63,7 +63,7 @@ maul-audio aims to be no slower than the fastest rival doing the same work on th
 |---|---|---|
 | The device path no slower than miniaudio's on the same server | Yes (0.56) | |
 | A binaural source no slower than Steam Audio's (still: nearest, moving: bilinear) | No (2.22, 1.56) | #411 |
-| A source into the bed no slower than Steam Audio's | No (3.12) | #412 |
+| A source into the bed no slower than Steam Audio's | Yes (0.77) | #412 |
 | The bed decoded no slower than Steam Audio's | No (1.51) | #413 |
 | A reverb no slower than Steam Audio's parametric one | No (1.47) | #414 |
 | Noise suppression no slower than WebRTC's | Yes (0.87, 0.96) | #415 |

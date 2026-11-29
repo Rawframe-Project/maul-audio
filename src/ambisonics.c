@@ -12,6 +12,7 @@
 #include "ambisonic_rotation.h"
 #include "overlap.h"
 #include "ramp.h"
+#include "ramp_mix.h"
 #include "spherical_harmonics.h"
 
 #include <math.h>
@@ -82,18 +83,6 @@ MAUD_NODISCARD static bool OverlapsSource(const float* samples, float* const* be
     return false;
 }
 
-// One channel's share of the source, its gain ramped across the block.
-static inline void AddRamped(float* out, const float* in, float a, float b, float step,
-                             uint32_t frames, bool isSigned)
-{
-    float low = a < b ? a : b;
-    float high = a < b ? b : a;
-    for (uint32_t n = 0; n < frames; ++n)
-    {
-        out[n] += maudRampGain(a, step, low, high, n, isSigned) * in[n];
-    }
-}
-
 maudResult maudEncodeAmbisonic(uint32_t order, const maudPanSource* from, const maudPanSource* to,
                                const float* samples, float* const* bed, uint32_t frameCount)
 {
@@ -116,6 +105,12 @@ maudResult maudEncodeAmbisonic(uint32_t order, const maudPanSource* from, const 
     maudSphericalHarmonics(order, x, y, z, start);
     maudFieldAxes(to->direction, &x, &y, &z);
     maudSphericalHarmonics(order, x, y, z, end);
+    // Each channel's gain ramps across the block, all channels in one
+    // mix (ramp_mix.h). A ramp whose change does not fit a float (two
+    // gains of opposite sign near the float range) is taken in double,
+    // on its own.
+    maudRampTarget ramps[MAUD_MAX_AMBISONIC_CHANNELS];
+    uint32_t count = 0;
     for (uint32_t c = 0; c < channels; ++c)
     {
         float a = start[c] * from->gain;
@@ -129,15 +124,9 @@ maudResult maudEncodeAmbisonic(uint32_t order, const maudPanSource* from, const 
             continue;
         }
         float step = frameCount > 0 ? (b - a) / (float)frameCount : 0.0f;
-        if (maudRampSigned(frameCount))
-        {
-            AddRamped(bed[c], samples, a, b, step, frameCount, true);
-        }
-        else
-        {
-            AddRamped(bed[c], samples, a, b, step, frameCount, false);
-        }
+        ramps[count++] = (maudRampTarget){bed[c], a, step, a < b ? a : b, a < b ? b : a};
     }
+    maudMixRamps(ramps, count, samples, frameCount, maudRampSigned(frameCount));
     return maud_success;
 }
 
