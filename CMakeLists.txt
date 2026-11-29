@@ -93,6 +93,7 @@ set(MAUL_AUDIO_BASE_SOURCES
     src/allocator.c
     src/base.c
     src/buffer.c
+    src/cpu.c
     src/fft.c
     src/fpenv.c
     src/layout.c
