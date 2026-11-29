@@ -50,9 +50,11 @@ results=$out/results.txt
 for harness in compare_spatial compare_voice; do
     binary=$out/build/$harness
     for case in $("$binary" list | grep -E "$pattern"); do
-        timed=$("$binary" time "$case")
-        if [[ $timed == *refused ]]; then
-            echo "$timed" | tee -a "$results"
+        # A case its library refuses (a missing data file, a context that
+        # does not start) or that fails is reported, and the run goes on.
+        if ! timed=$("$binary" time "$case"); then
+            printf '%-34s %s\n' "$case" "$([[ $timed == *refused ]] && echo refused || echo failed)" |
+                tee -a "$results"
             continue
         fi
         micro=$(echo "$timed" | awk '{print $3}')
@@ -78,7 +80,12 @@ for case in maul-pipewire maul-pulse miniaudio-pulse; do
     if ! echo "device.$case" | grep -qE "$pattern"; then
         continue
     fi
-    measured=$(XDG_RUNTIME_DIR=$server/run "$out/build/compare_device" "$case" 20)
+    if ! measured=$(XDG_RUNTIME_DIR=$server/run "$out/build/compare_device" "$case" 20); then
+        printf '%-34s %s\n' "device.$case" \
+            "$([[ $measured == *refused ]] && echo refused || echo failed)" |
+            tee -a "$results"
+        continue
+    fi
     micro=$(echo "$measured" | awk '{print $3}')
     share=$(echo "$measured" | awk '{print $5}')
     printf '%-34s %10s us %8s %% %10s\n' "device.$case" "$micro" "$share" "-" | tee -a "$results"
