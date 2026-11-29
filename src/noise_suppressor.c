@@ -299,7 +299,11 @@ static void Gains(maudNoiseSuppressor* s)
     float* gain = s->gain;
     for (uint32_t k = 0; k < s->bins; ++k)
     {
+        // Held to 1e15 (150 dB): a loud frame over a noise estimate at its
+        // floor passes float's range, and gamma - 1 would then make xi
+        // infinite and its gain not a number.
         float gamma = power[k] / (noise[k] + 1e-30f);
+        gamma = gamma < 1e15f ? gamma : 1e15f;
         float ratio = gamma * speechShare;
         ratio = ratio > 80.0f ? 80.0f : ratio;
         float p = 1.0f / (1.0f + speechPrior * maudVoiceExp(-ratio));
@@ -363,12 +367,16 @@ static void Analyse(maudNoiseSuppressor* s, uint32_t c)
     }
     float* bins = s->spectrum + 2 * (size_t)c * s->bins;
     maudForwardRealFft(&s->fft, s->frame, bins);
-    float channels = (float)s->channels;
+    // In double, since a bin of samples near 2^64 squares past float's
+    // range; a channel's share is held to 1e36, so the mean of up to 12
+    // channels, and the noise estimate that follows it, stay finite.
+    double channels = (double)s->channels;
     for (uint32_t k = 0; k < s->bins; ++k)
     {
-        float re = bins[2 * k];
-        float im = bins[2 * k + 1];
-        s->power[k] += (re * re + im * im) / channels;
+        double re = (double)bins[2 * k];
+        double im = (double)bins[2 * k + 1];
+        double share = (re * re + im * im) / channels;
+        s->power[k] += (float)(share < 1e36 ? share : 1e36);
     }
 }
 
