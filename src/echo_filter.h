@@ -39,11 +39,13 @@ typedef struct maudEchoFilter
     float* background;
     float* foreground;
     uint32_t head;
-    // The render's last block; scratch: twice a block, bins complex
+    // The render's last block; scratch: twice a block, the transform's
+    // scratch (maudRealFftScratchFloats of twice a block), bins complex
     // values, the error's and the echo estimate's spectra, and in time
     // the two estimates (twice a block each) and the background's error.
     float* last;
     float* time;
+    float* fftScratch;
     float* spectrum;
     float* errorSpectrum;
     float* echoSpectrum;

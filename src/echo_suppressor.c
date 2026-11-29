@@ -84,12 +84,13 @@ static Places PlacesOf(uint32_t block, double sampleRate)
     p.prior = Doubles(l, p.bins);
     p.zeta = Doubles(l, p.bands);
     p.sum = Doubles(l, p.bands);
-    // The window, the last blocks, the tail, a frame and two spectra.
+    // The window, the last blocks, the tail, a frame followed by the
+    // transform's scratch, and two spectra.
     p.window = Floats(l, 2 * n);
     p.lastOutput = Floats(l, n);
     p.lastEcho = Floats(l, n);
     p.tail = Floats(l, n);
-    p.frame = Floats(l, 2 * n);
+    p.frame = Floats(l, 2 * n + maudRealFftScratchFloats(2 * (uint32_t)n));
     p.spectrum = Floats(l, 2 * (size_t)p.bins);
     p.echoSpectrum = Floats(l, 2 * (size_t)p.bins);
     p.perBand = maudLayoutAdd(l, p.bands, sizeof(uint32_t), alignof(uint32_t));
@@ -185,7 +186,7 @@ static void Analyse(maudEchoSuppressor* s, const float* last, const float* now, 
         s->frame[i] = last[i] * s->window[i];
         s->frame[s->block + i] = now[i] * s->window[s->block + i];
     }
-    maudForwardRealFft(s->fft, s->frame, spectrum);
+    maudForwardRealFft(s->fft, s->frame, spectrum, s->frame + 2 * (size_t)s->block);
 }
 
 // Per bin: the power, the residual echo, the interference and the SNRs;
@@ -300,7 +301,7 @@ void maudRunEchoSuppressor(maudEchoSuppressor* s, const float* output, const flo
         s->spectrum[2 * k + 1] *= g;
     }
     s->started = true;
-    maudInverseRealFft(s->fft, s->spectrum, s->frame);
+    maudInverseRealFft(s->fft, s->spectrum, s->frame, s->frame + 2 * (size_t)s->block);
     for (uint32_t i = 0; i < n; ++i)
     {
         out[i] = s->tail[i] + s->frame[i] * s->window[i];

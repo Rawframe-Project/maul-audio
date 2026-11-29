@@ -100,7 +100,10 @@ pulse_api:
 pulse_core: context_core pulse_api worker
 pulse_stream: clock context context_core follow invariant period pulse_core retry thread worker xrun
 ramp:
-real_fft: allocator
+real_fft: allocator real_fft_kernel
+real_fft_kernel: real_fft_stages
+real_fft_kernel_avx2: real_fft_kernel real_fft_stages
+real_fft_stages: simd
 reflection_response: fft
 reflections: allocator ambisonics reflection_response reverb_estimate staged
 retry: context_core

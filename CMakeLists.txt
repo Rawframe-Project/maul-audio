@@ -97,7 +97,9 @@ set(MAUL_AUDIO_BASE_SOURCES
     src/fft.c
     src/fpenv.c
     src/layout.c
-    src/real_fft.c)
+    src/real_fft.c
+    src/real_fft_kernel.c
+    src/real_fft_kernel_avx2.c)
 set(MAUL_AUDIO_DEVICE_SOURCES
     src/backend_offline.c
     src/clock.c
@@ -180,6 +182,30 @@ if(MAUL_AUDIO_SPATIAL)
     target_sources(maul-audio PRIVATE ${MAUL_AUDIO_SPATIAL_SOURCES})
 endif()
 maul_configure_library(maul-audio)
+# The real FFT's AVX2 kernels: on x86-64 their file is built with AVX2's
+# and FMA3's flags and MAUD_FFT_AVX2 tells both kernel files they exist;
+# real_fft_kernel.c chooses them at run time on a CPU that has both. A
+# universal macOS build passes the flags to its x86-64 slice alone; the
+# file is empty on any other target.
+set(MAUL_AUDIO_AVX2_FLAGS "")
+if(APPLE AND CMAKE_OSX_ARCHITECTURES)
+    if("x86_64" IN_LIST CMAKE_OSX_ARCHITECTURES)
+        set(MAUL_AUDIO_AVX2_FLAGS -Xarch_x86_64 -mavx2 -Xarch_x86_64 -mfma)
+    endif()
+elseif(CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT EMSCRIPTEN
+       AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    if(MSVC)
+        set(MAUL_AUDIO_AVX2_FLAGS /arch:AVX2)
+    else()
+        set(MAUL_AUDIO_AVX2_FLAGS -mavx2 -mfma)
+    endif()
+endif()
+if(MAUL_AUDIO_AVX2_FLAGS)
+    set_source_files_properties(src/real_fft_kernel.c src/real_fft_kernel_avx2.c PROPERTIES
+        COMPILE_DEFINITIONS MAUD_FFT_AVX2=1)
+    set_source_files_properties(src/real_fft_kernel_avx2.c PROPERTIES
+        COMPILE_OPTIONS "${MAUL_AUDIO_AVX2_FLAGS}")
+endif()
 # With Emscripten's defaults a failed allocation aborts the module before
 # the library sees it. Every program that links the library through CMake,
 # in this tree or through the installed package, links so that malloc may
