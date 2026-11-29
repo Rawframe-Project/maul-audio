@@ -48,8 +48,8 @@ Recorded on an AMD Ryzen 9 9950X, Ubuntu 24.04 under WSL 2, clang 20, Release. T
 | A reverb | 19.3 us, 771 | Steam Audio, parametric: 25.4 us, 907; Resonance Audio's room effects: 41.5 us, 1,890 | 0.76; 0.47 |
 | Noise suppression, 16 kHz | 3.79 us, 359 | WebRTC: 4.38 us, 464; SpeexDSP: 5.93 us, 473 | 0.87 |
 | Noise suppression, 48 kHz | 8.21 us, 255 | WebRTC: 8.57 us, 293; SpeexDSP: 20.0 us, 487 | 0.96 |
-| Echo cancellation, 16 kHz | 22.7 us, 2,658 | WebRTC AEC3: 28.0 us, 2,361; SpeexDSP: 10.9 us, 1,637 | 0.81 |
-| Echo cancellation, 48 kHz | 63.6 us, 2,324 | WebRTC AEC3: 34.0 us, 1,005; SpeexDSP: 47.9 us, 2,030 | 1.87 |
+| Echo cancellation, 16 kHz | 16.4 us, 2,356 | WebRTC AEC3: 23.8 us, 2,361; SpeexDSP: 10.6 us, 1,637 | 0.69 |
+| Echo cancellation, 48 kHz | 44.5 us, 2,014 | WebRTC AEC3: 30.1 us, 1,005; SpeexDSP: 42.8 us, 2,030 | 1.48 |
 
 Resonance Audio's shares come from its pipeline with 1 and 16 moving sources: a source's share is the difference over 15 sources, its bed's the rest. Its room effects are the difference its reverb and early reflections make to one source. SpeexDSP's echo canceller is a single adaptive filter without WebRTC's or maul-audio's delay estimation and residual suppression, so it is listed but not a target.
 
@@ -67,6 +67,6 @@ maul-audio aims to be no slower than the fastest rival doing the same work on th
 | The bed decoded no slower than Steam Audio's | Yes (0.82) | #413 |
 | A reverb no slower than Steam Audio's parametric one | Yes (0.76) | #414 |
 | Noise suppression no slower than WebRTC's | Yes (0.87, 0.96) | #415 |
-| Echo cancellation no slower than WebRTC's AEC3 | 16 kHz yes (0.81), 48 kHz no (1.87) | #416 |
+| Echo cancellation no slower than WebRTC's AEC3 | 16 kHz yes (0.69), 48 kHz no (1.48) | #416 |
 
 When a change moves a row, run `tools/compare/run.sh` for its cases, quote both runs in the pull request, and record the row here.
