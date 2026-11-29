@@ -26,4 +26,10 @@
 // thread included, as often as every block.
 MAUD_NODISCARD bool maudCpuHasAvx2(void);
 
+// Whether this CPU and operating system run AVX2, whether or not this
+// build has the kernels: maudCpuHasAvx2's test of the machine alone. The
+// tests ask it, so that on such a machine a build that left the kernels
+// out, or never chose them, fails.
+MAUD_NODISCARD bool maudCpuRunsAvx2(void);
+
 #endif // MAUL_AUDIO_SRC_CPU_AVX2_H

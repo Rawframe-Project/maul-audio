@@ -16,17 +16,26 @@ void maudFirAddBaseline(const float* restrict x, const float* restrict h, uint32
 
 // The kernel for this CPU (fir_kernel.h), asked every call: the test is
 // a load or two.
-void maudFirAdd(const float* restrict x, const float* restrict h, uint32_t taps,
-                float* restrict out, uint32_t frames)
+static maudFirKernel* Kernel(void)
 {
 #if defined(MAUD_HAS_AVX2)
     if (maudCpuHasAvx2())
     {
-        maudFirAddAvx2(x, h, taps, out, frames);
-        return;
+        return maudFirAddAvx2;
     }
 #endif
-    maudFirAddBaseline(x, h, taps, out, frames);
+    return maudFirAddBaseline;
+}
+
+void maudFirAdd(const float* restrict x, const float* restrict h, uint32_t taps,
+                float* restrict out, uint32_t frames)
+{
+    Kernel()(x, h, taps, out, frames);
+}
+
+const char* maudFirAddBackend(void)
+{
+    return Kernel() == maudFirAddBaseline ? "baseline" : "avx2";
 }
 
 void maudFir(const float* restrict x, const float* restrict h, uint32_t taps, float* restrict out,

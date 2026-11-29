@@ -11,6 +11,7 @@
 
 #include "real_fft.h"
 #include "real_fft_kernel.h"
+#include "test_avx2.h"
 #include "test_harness.h"
 
 #include <math.h>
@@ -117,13 +118,13 @@ static void TestImpulse(void)
 
 // Every size's forward and inverse transforms through the kernels this
 // CPU chose and through the baseline's: the same bits, since no stage
-// uses a fused multiply-add. On a CPU whose choice is the baseline, both
-// runs are the baseline's and the check holds trivially; x86-64 CI
-// runners have AVX2.
+// uses a fused multiply-add. On a machine that runs AVX2 the choice
+// must be the AVX2 kernels; on one whose choice is the baseline, both
+// runs are the baseline's and the check holds trivially.
 static void TestBackendsAgree(void)
 {
     const maudFftKernels* chosen = maudChooseFftKernels();
-    printf("kernels chosen: %s\n", chosen->name);
+    CheckAvx2Chosen(chosen->name);
     bool same = true;
     for (uint32_t n = 4; n <= 65536; n *= 2)
     {
