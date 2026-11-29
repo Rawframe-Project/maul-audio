@@ -106,10 +106,13 @@ hrtf.load44.ms 20.44 50
 # real FFT went to split arrays and vector stages chosen at run time
 # (#415): the best of three on the 9950X, alternating with the code
 # before (noise 1.22x, 1.11x and 1.20x, silence 1.13x; echo 1.17x and
-# 1.09x, silence 1.02x).
-noise.16k.mono.us 6.009 71
-noise.48k.mono.us 14.52 71
-noise.48k.stereo.us 19.81 142
+# 1.09x, silence 1.02x). The noise rows and the silent one below scaled
+# again 2026-11-29, when the suppressor's dependency chains were
+# shortened (#415): the best of four on the 9950X, alternating with the
+# code before (1.24x, 1.24x and 1.18x as fast, silence 1.23x).
+noise.16k.mono.us 4.863 71
+noise.48k.mono.us 11.72 71
+noise.48k.stereo.us 16.73 142
 echo.16k.us 23.02 115
 echo.48k.us 69.89 115
 # The voice detector and the gain control (bench_voice), recorded
@@ -132,7 +135,7 @@ gain.48k.us 4.614 7
 # the flushes, echo 151, gain 11.6, detector 7.05, noise 54). Recorded
 # 2026-10-20, the best over two ticks at a load of 20 to 26; the
 # detector's and the gain control's again with their rows above.
-noise.48k.silent.us 14.08 71
+noise.48k.silent.us 11.47 71
 echo.48k.silent.us 63.19 115
 detector.48k.silent.us 3.182 7
 gain.48k.silent.us 3.725 7
