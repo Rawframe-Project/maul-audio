@@ -24,6 +24,7 @@
 
 - [Development](operations/development.md): toolchain, building and testing, generated data, benchmarks, fuzzing.
 - [Checks](operations/checks.md): the local tiers, the CI jobs and their budgets.
+- [Performance](operations/performance.md): maul-audio against miniaudio, Steam Audio, Resonance Audio, WebRTC and SpeexDSP on the same work, and its targets.
 - [Test environments](operations/test-environments.md): the sound servers, Wine, simulators, emulators and browsers the tests run against.
 - [Device checklist](operations/device-checklist.md): what is checked by hand on real hardware before a release.
 - [Release](operations/release.md): how release-please makes a release, and what to check before merging it.
