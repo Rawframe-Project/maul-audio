@@ -112,7 +112,9 @@ real_fft_stages: simd
 reflection_response: fft
 reflections: allocator ambisonics reflection_response reverb_estimate staged
 retry: context_core
-reverb: allocator band_eq flush octave_eq
+reverb: allocator band_eq flush octave_eq reverb_run
+reverb_run: cpu_avx2 octave_eq simd
+reverb_run_avx2: reverb_run
 reverb_estimate: exact_scale portable_math spherical_harmonics
 scene: allocator bvh fpenv scene_state
 scene_instances: allocator bvh exact_scale fpenv scene_state

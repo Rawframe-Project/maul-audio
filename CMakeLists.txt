@@ -155,6 +155,7 @@ set(MAUL_AUDIO_SPATIAL_SOURCES
     src/occlusion.c
     src/octave_eq.c
     src/reverb.c
+    src/reverb_run_avx2.c
     src/partitioned.c
     src/path_refine.c
     src/path_search.c
@@ -206,7 +207,8 @@ elseif(CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT EMSCRIPTEN
 endif()
 set(MAUL_AUDIO_AVX2_SOURCES src/real_fft_kernel_avx2.c)
 if(MAUL_AUDIO_SPATIAL)
-    list(APPEND MAUL_AUDIO_AVX2_SOURCES src/fir_kernel_avx2.c src/ramp_mix_avx2.c)
+    list(APPEND MAUL_AUDIO_AVX2_SOURCES src/fir_kernel_avx2.c src/ramp_mix_avx2.c
+        src/reverb_run_avx2.c)
 endif()
 if(MAUL_AUDIO_AVX2_FLAGS)
     target_compile_definitions(maul-audio PRIVATE MAUD_AVX2=1)
@@ -396,6 +398,7 @@ if(MAUL_AUDIO_BUILD_TESTS)
         maul_add_test(partitioned WHITEBOX)
         maul_add_test(ramp_mix WHITEBOX)
         maul_add_test(fir_kernel WHITEBOX)
+        maul_add_test(reverb_run WHITEBOX)
         maul_add_test(staged WHITEBOX)
         maul_add_test(path_refine WHITEBOX)
         maul_add_test(path_search WHITEBOX)
