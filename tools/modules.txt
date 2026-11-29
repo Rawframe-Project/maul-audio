@@ -42,6 +42,7 @@ coreaudio_labels:
 coreaudio_layout: coreaudio_core coreaudio_labels
 coreaudio_listen: coreaudio_core coreaudio_form
 coreaudio_stream: apple_objects clock context context_core coreaudio_core coreaudio_hog coreaudio_labels coreaudio_layout device follow period retry thread voice xrun
+cpu:
 crc32:
 device: context context_core follow notify utf8
 direct_effect: air_absorption allocator band_eq exact_scale ramp
@@ -108,6 +109,7 @@ reverb_estimate: exact_scale portable_math spherical_harmonics
 scene: allocator bvh fpenv scene_state
 scene_instances: allocator bvh exact_scale fpenv scene_state
 scene_state: bvh
+simd:
 spatializer: air_absorption allocator direct_step fpenv host_tasks occlusion pathing probe_sets reflections reverb_estimate spatializer_state transmission
 spatializer_paths: bake_file fpenv pathing probe_bake probe_graph probe_sets reflections reverb_estimate spatializer_state
 spatializer_state: pathing probe_sets reflections reverb_estimate
