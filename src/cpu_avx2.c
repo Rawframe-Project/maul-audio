@@ -8,7 +8,7 @@
 
 #include "cpu_avx2.h"
 
-#if defined(MAUD_HAS_AVX2) && defined(_WIN32)
+#if (defined(__x86_64__) || defined(_M_X64)) && defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -22,7 +22,16 @@
 
 bool maudCpuHasAvx2(void)
 {
-#if defined(MAUD_HAS_AVX2) && !defined(MAUL_AUDIO_SIMD_FORCE_SCALAR)
+#if defined(MAUD_HAS_AVX2)
+    return maudCpuRunsAvx2();
+#else
+    return false;
+#endif
+}
+
+bool maudCpuRunsAvx2(void)
+{
+#if (defined(__x86_64__) || defined(_M_X64)) && !defined(MAUL_AUDIO_SIMD_FORCE_SCALAR)
 #if defined(_WIN32)
     // Read from the shared page the kernel fills at boot, and set only
     // where the kernel saves AVX's registers. FMA3 is not asked: the

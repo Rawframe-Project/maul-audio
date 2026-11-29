@@ -9,6 +9,7 @@
 
 #include "binaural_dsp.h"
 #include "fir_kernel.h"
+#include "test_avx2.h"
 #include "test_harness.h"
 
 #include <string.h>
@@ -66,7 +67,7 @@ static bool Same(uint32_t taps, uint32_t frames)
 
 int main(void)
 {
-    printf("kernels chosen: %s\n", maudCpuHasAvx2() ? "avx2" : "baseline");
+    CheckAvx2Chosen(maudFirAddBackend());
     const uint32_t taps[] = {1, 7, MOST_TAPS};
     for (uint32_t t = 0; t < sizeof(taps) / sizeof(taps[0]); ++t)
     {

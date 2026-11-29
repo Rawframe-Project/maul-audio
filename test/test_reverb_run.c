@@ -9,16 +9,10 @@
 // positions and the filter states come out the same bits from all three.
 
 #include "reverb_run.h"
+#include "test_avx2.h"
 #include "test_harness.h"
 
 #include <string.h>
-
-#if defined(_WIN32)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#endif
 
 enum
 {
@@ -142,29 +136,9 @@ static void Run(Copy* c, maudReverbRunKernel* kernel)
     kernel(&r, &s_bank, s_in, bed, FRAMES);
 }
 
-// Whether this machine runs AVX2 and FMA3, asked apart from the
-// library (whose answer depends on how it was built), so that a library
-// that left its AVX2 kernel out, or never chose it, fails here on such a
-// machine.
-static bool MachineHasAvx2(void)
-{
-#if (defined(__x86_64__) || defined(_M_X64)) && !defined(MAUL_AUDIO_SIMD_FORCE_SCALAR)
-#if defined(_WIN32)
-    return IsProcessorFeaturePresent(40) != 0; // PF_AVX2_INSTRUCTIONS_AVAILABLE
-#else
-    return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
-#endif
-#else
-    return false;
-#endif
-}
-
 int main(void)
 {
-    const char* backend = maudReverbRunBackend();
-    printf("kernels chosen: %s\n", backend);
-    CHECK(!MachineHasAvx2() || strcmp(backend, "avx2") == 0,
-          "the AVX2 kernel chosen on a machine with AVX2");
+    CheckAvx2Chosen(maudReverbRunBackend());
     Fill(&s_start.lines[0][0], sizeof(s_start.lines) / sizeof(float), 1.0f);
     Fill(&s_start.s1[0][0], sizeof(s_start.s1) / sizeof(float), 0.1f);
     Fill(&s_start.s2[0][0], sizeof(s_start.s2) / sizeof(float), 0.1f);

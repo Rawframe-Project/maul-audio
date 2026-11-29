@@ -11,6 +11,7 @@
 
 #include "ramp.h"
 #include "ramp_mix.h"
+#include "test_avx2.h"
 #include "test_harness.h"
 
 #include <string.h>
@@ -98,7 +99,7 @@ static void TestBits(uint32_t outputs, uint32_t frames)
 
 int main(void)
 {
-    printf("kernels chosen: %s\n", maudRampMixBackend());
+    CheckAvx2Chosen(maudRampMixBackend());
     const uint32_t counts[] = {1, 9, 16, 17};
     for (uint32_t k = 0; k < sizeof(counts) / sizeof(counts[0]); ++k)
     {
