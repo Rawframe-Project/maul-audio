@@ -22,7 +22,7 @@ It owns no mixer, voices or decoders: the program mixes, and the library moves i
 | The bed decoded binaurally | 43 us | once per listener |
 | A reverb | 29 us | about 350 reverbs |
 | Noise suppression, mono (16 kHz, 48 kHz) | 4.9, 11.7 us | |
-| Echo cancellation, mono (16 kHz, 48 kHz) | 23, 70 us | |
+| Echo cancellation, mono (16 kHz, 48 kHz) | 19.2, 60 us | |
 
 Per 10 ms of 48 kHz audio on one core of an AMD Ryzen 9 5900X (Linux, Clang 20, Release).
 
