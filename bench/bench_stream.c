@@ -16,6 +16,7 @@
 #define _CRT_SECURE_NO_WARNINGS
 
 #include "baseline.h"
+#include "bench_clock.h"
 #include "sample_convert.h"
 
 #include "maul-audio/context.h"
@@ -24,7 +25,6 @@
 
 #include <stdint.h>
 #include <stdio.h>
-#include <time.h>
 
 #define BLOCK   480
 #define BLOCKS  20000
@@ -34,13 +34,6 @@ static float s_frames[2 * BLOCK];
 static float s_input[2 * BLOCK];
 static float s_objectFrames[OBJECTS][BLOCK];
 static int32_t s_integers[2 * BLOCK];
-
-static double Seconds(void)
-{
-    struct timespec now;
-    timespec_get(&now, TIME_UTC);
-    return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
-}
 
 // Writes one sample a block, and keeps the objects active where they are.
 static void Touch(const maudStreamBlock* block, void* user)

@@ -12,24 +12,17 @@
 #define _CRT_SECURE_NO_WARNINGS
 
 #include "baseline.h"
+#include "bench_clock.h"
 
 #include "maul-audio/context.h"
 #include "maul-audio/notification.h"
 #include "maul-audio/spatializer.h"
 
 #include <stdio.h>
-#include <time.h>
 
 #define SOURCES 256
 #define FRAMES  20000
 #define DRAINS  2000000
-
-static double Seconds(void)
-{
-    struct timespec now;
-    timespec_get(&now, TIME_UTC);
-    return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
-}
 
 static void Poses(void)
 {

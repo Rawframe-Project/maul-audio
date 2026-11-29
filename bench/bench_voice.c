@@ -16,24 +16,17 @@
 #define _CRT_SECURE_NO_WARNINGS
 
 #include "baseline.h"
+#include "bench_clock.h"
 
 #include "maul-audio/voice.h"
 
 #include <math.h>
 #include <stdio.h>
-#include <time.h>
 
 #define BLOCKS 3000
 
 static float s_frames[2 * 480 * 10];
 static float s_render[480];
-
-static double Seconds(void)
-{
-    struct timespec now;
-    timespec_get(&now, TIME_UTC);
-    return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
-}
 
 static void Run(uint32_t rate, maudChannelLayout layout, uint32_t channels, const char* key)
 {

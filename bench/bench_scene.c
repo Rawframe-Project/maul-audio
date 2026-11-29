@@ -17,6 +17,7 @@
 #define _CRT_SECURE_NO_WARNINGS
 
 #include "baseline.h"
+#include "bench_clock.h"
 
 #include "maul-audio/scene.h"
 #include "maul-audio/spatializer.h"
@@ -24,7 +25,6 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <time.h>
 
 #define GRID   32
 #define ROOM   4.0f
@@ -36,13 +36,6 @@ static maudVector3* s_vertices;
 static uint32_t* s_indices;
 static uint32_t s_vertexCount;
 static uint32_t s_triangleCount;
-
-static double Seconds(void)
-{
-    struct timespec t;
-    timespec_get(&t, TIME_UTC);
-    return (double)t.tv_sec + (double)t.tv_nsec * 1e-9;
-}
 
 // A vertical quad from (x0, z0) to (x1, z1) between heights y0 and y1.
 static void Quad(float x0, float z0, float x1, float z1, float y0, float y1)
