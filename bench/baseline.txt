@@ -26,7 +26,11 @@
 binaural.plain.us 6.478 20
 binaural.still.us 9.177 20
 binaural.moving.us 12.2 20
-bed.encode.us 1.294 3
+# The encode scaled 2026-11-29, when its channels went through one ramp
+# mix with AVX2 chosen at run time (#412): the best of four on an AMD
+# Ryzen 9 9950X, alternating with the code before (4.0x as fast),
+# applied to this machine's figure.
+bed.encode.us 0.3235 3
 bed.decode3.us 71.99 150
 direct.still.us 3.047 10
 direct.moving.us 3.564 10
@@ -71,8 +75,9 @@ pathing.step.ms 1.81 11
 # per 10 ms block, 1 % of a core; decoding a third-order bed at 20 us.
 # The pan recorded again 2026-10-20 with the ramps' signed conversion:
 # the best of six at a load of 17, alternating with the code before
-# (1.58x as fast).
-speakers.pan.us 39.07 100
+# (1.58x as fast). Scaled 2026-11-29 with the encode's ramp mix above
+# (2.23x as fast).
+speakers.pan.us 17.5 100
 speakers.decode3.us 6.61 20
 # Loading the shipped HRTF set (bench_binaural), recorded 2026-10-19:
 # the best of three runs at a load of 10 to 16, each the best of five

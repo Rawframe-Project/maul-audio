@@ -10,6 +10,8 @@
 #ifndef MAUL_AUDIO_SRC_REAL_FFT_KERNEL_H
 #define MAUL_AUDIO_SRC_REAL_FFT_KERNEL_H
 
+#include "cpu_avx2.h"
+
 #include <stdint.h>
 
 typedef struct maudFftKernels
@@ -26,10 +28,7 @@ typedef struct maudFftKernels
 
 extern const maudFftKernels maudFftKernelsBaseline;
 
-// MAUD_FFT_AVX2 comes from the build (CMakeLists.txt), only to the
-// kernel files and only where the AVX2 file gets AVX2's flags.
-#if defined(MAUD_FFT_AVX2) && (defined(__x86_64__) || defined(_M_X64))
-#define MAUD_FFT_HAS_AVX2 1
+#if defined(MAUD_HAS_AVX2)
 extern const maudFftKernels maudFftKernelsAvx2;
 #endif
 

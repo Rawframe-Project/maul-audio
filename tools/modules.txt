@@ -13,7 +13,7 @@ alsa_stream: allocator alsa_api alsa_chmap alsa_core clock context context_core 
 alsa_watch:
 ambisonic_rotation:
 apple_objects: allocator context context_core period
-ambisonics: ambisonic_rotation overlap ramp spherical_harmonics
+ambisonics: ambisonic_rotation overlap ramp ramp_mix spherical_harmonics
 backend: context_core
 backend_aaudio: aaudio_core aaudio_java aaudio_stream allocator backend context device focus layout
 backend_alsa: allocator alsa_core alsa_scan alsa_stream alsa_watch backend context device
@@ -43,6 +43,7 @@ coreaudio_layout: coreaudio_core coreaudio_labels
 coreaudio_listen: coreaudio_core coreaudio_form
 coreaudio_stream: apple_objects clock context context_core coreaudio_core coreaudio_hog coreaudio_labels coreaudio_layout device follow period retry thread voice xrun
 cpu:
+cpu_avx2:
 crc32:
 device: context context_core follow notify utf8
 direct_effect: air_absorption allocator band_eq exact_scale ramp
@@ -100,8 +101,10 @@ pulse_api:
 pulse_core: context_core pulse_api worker
 pulse_stream: clock context context_core follow invariant period pulse_core retry thread worker xrun
 ramp:
+ramp_mix: cpu_avx2 ramp simd
+ramp_mix_avx2: ramp_mix
 real_fft: allocator real_fft_kernel
-real_fft_kernel: real_fft_stages
+real_fft_kernel: cpu_avx2 real_fft_stages
 real_fft_kernel_avx2: real_fft_kernel real_fft_stages
 real_fft_stages: simd
 reflection_response: fft
@@ -117,7 +120,7 @@ spatializer: air_absorption allocator direct_step fpenv host_tasks occlusion pat
 spatializer_paths: bake_file fpenv pathing probe_bake probe_graph probe_sets reflections reverb_estimate spatializer_state
 spatializer_state: pathing probe_sets reflections reverb_estimate
 speaker_decoder: allocator overlap spherical_harmonics
-speaker_panner: allocator overlap ramp spherical_harmonics
+speaker_panner: allocator overlap ramp ramp_mix spherical_harmonics
 spherical_harmonics: exact_scale
 staged: partitioned
 stream: backend clock context context_core duplex follow period stream_open thread
