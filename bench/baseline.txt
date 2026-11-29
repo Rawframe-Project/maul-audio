@@ -94,10 +94,14 @@ hrtf.load44.ms 20.44 50
 # the silent one below recorded again the same day, when the gain went
 # to logarithms (one exponential for two powers): the best of six at a
 # load of 20 to 34, alternating with the code before (1.34x, 1.39x and
-# 1.33x as fast, silence 1.51x).
-noise.16k.mono.us 20.23 71
-noise.48k.mono.us 40.6 71
-noise.48k.stereo.us 45.35 142
+# 1.33x as fast, silence 1.51x). The noise rows and the silent one below
+# scaled 2026-11-29, when the gains went to float with branch-free
+# polynomial functions (#415): the best of three on an AMD Ryzen 9 9950X,
+# alternating with the code before (2.77x, 2.53x and 1.91x as fast,
+# silence 1.59x), applied to this machine's figures.
+noise.16k.mono.us 7.303 71
+noise.48k.mono.us 16.05 71
+noise.48k.stereo.us 23.74 142
 echo.16k.us 26.84 115
 echo.48k.us 75.86 115
 # The voice detector and the gain control (bench_voice), recorded
@@ -120,7 +124,7 @@ gain.48k.us 4.614 7
 # the flushes, echo 151, gain 11.6, detector 7.05, noise 54). Recorded
 # 2026-10-20, the best over two ticks at a load of 20 to 26; the
 # detector's and the gain control's again with their rows above.
-noise.48k.silent.us 25.41 71
+noise.48k.silent.us 15.98 71
 echo.48k.silent.us 64.57 115
 detector.48k.silent.us 3.182 7
 gain.48k.silent.us 3.725 7

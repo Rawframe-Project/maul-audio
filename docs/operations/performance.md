@@ -46,8 +46,8 @@ Recorded on an AMD Ryzen 9 9950X, Ubuntu 24.04 under WSL 2, clang 20, Release. T
 | A source into the third-order bed | 1.91 us, 96 | Steam Audio: 0.61 us, 35; Resonance Audio, a source's share: 1.66 us, 82 | 3.12; 1.15 |
 | The third-order bed decoded binaurally | 48.7 us, 2,920 | Steam Audio: 32.2 us, 1,840; Resonance Audio, its bed's share: 63.7 us, 4,229 | 1.51; 0.77 |
 | A reverb | 35.4 us, 1,795 | Steam Audio, parametric: 24.1 us, 907; Resonance Audio's room effects: 34.4 us, 1,890 | 1.47; 1.03 |
-| Noise suppression, 16 kHz | 13.6 us, 1,210 | WebRTC: 3.67 us, 464; SpeexDSP: 4.36 us, 473 | 3.70 |
-| Noise suppression, 48 kHz | 27.8 us, 825 | WebRTC: 6.72 us, 294; SpeexDSP: 13.9 us, 487 | 4.13 |
+| Noise suppression, 16 kHz | 4.97 us, 526 | WebRTC: 3.91 us, 464; SpeexDSP: 4.03 us, 473 | 1.27 |
+| Noise suppression, 48 kHz | 11.0 us, 385 | WebRTC: 6.60 us, 293; SpeexDSP: 14.2 us, 487 | 1.67 |
 | Echo cancellation, 16 kHz | 19.9 us, 3,058 | WebRTC AEC3: 21.7 us, 2,361; SpeexDSP: 9.62 us, 1,637 | 0.92 |
 | Echo cancellation, 48 kHz | 54.4 us, 2,795 | WebRTC AEC3: 27.4 us, 1,005; SpeexDSP: 40.0 us, 2,030 | 1.99 |
 
@@ -66,7 +66,7 @@ maul-audio aims to be no slower than the fastest rival doing the same work on th
 | A source into the bed no slower than Steam Audio's | No (3.12) | #412 |
 | The bed decoded no slower than Steam Audio's | No (1.51) | #413 |
 | A reverb no slower than Steam Audio's parametric one | No (1.47) | #414 |
-| Noise suppression no slower than WebRTC's | No (3.70, 4.13) | #415 |
+| Noise suppression no slower than WebRTC's | No (1.27, 1.67) | #415 |
 | Echo cancellation no slower than WebRTC's AEC3 | 16 kHz yes (0.92), 48 kHz no (1.99) | #416 |
 
 When a change moves a row, run `tools/compare/run.sh` for its cases, quote both runs in the pull request, and record the row here.

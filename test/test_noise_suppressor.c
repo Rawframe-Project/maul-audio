@@ -327,6 +327,47 @@ static void TestRefused(void)
     maudDestroyNoiseSuppressor(nullptr);
 }
 
+// voice.h promises a finite output and state for samples within 2^64 of
+// zero. A stereo tone at 2^62 for 4 s squares past float's range in
+// every frame: a float power held nowhere was infinite from the first
+// frame, whose noise estimate starts at that power, so its speech
+// probability was inf / inf, NaN, and the stagnation guard of those
+// frequencies NaN for good. Every 10 ms through the tone and through 2 s
+// of ordinary noise after it, the level and speech probability must be
+// finite, and so must every sample out.
+static void TestHugeTone(void)
+{
+    maudNoiseSuppressor* s = Make(maud_layoutStereo, 0.0f);
+    const uint32_t loud = 4 * RATE;
+    for (uint32_t i = 0; i < FRAMES; ++i)
+    {
+        float tone = 0x1p62f * sinf(2.0f * PI * 440.0f * (float)i / (float)RATE);
+        s_stereo[2 * i] = i < loud ? tone : 0.01f * Gaussian();
+        s_stereo[2 * i + 1] = i < loud ? -tone : 0.01f * Gaussian();
+    }
+    bool suppressed = true;
+    uint32_t spoilt = 0;
+    maudNoiseState state = {0};
+    for (uint32_t at = 0; at < FRAMES; at += HOP)
+    {
+        suppressed = suppressed && maudNoiseSuppressor_Suppress(s, s_stereo + 2 * at, HOP,
+                                                                &state) == maud_success;
+        spoilt += !isfinite(state.noiseDbfs) || !isfinite(state.speechProbability);
+    }
+    bool finite = true;
+    for (uint32_t i = 0; i < 2 * FRAMES; ++i)
+    {
+        finite = finite && isfinite(s_stereo[i]);
+    }
+    printf("a 2^62 tone, then noise: %u of %u hops with a level or speech probability not "
+           "finite; at the end level %.1f dBFS, speech %.2f\n",
+           spoilt, FRAMES / HOP, (double)state.noiseDbfs, (double)state.speechProbability);
+    CHECK(suppressed, "suppressed");
+    CHECK(finite, "every sample out finite");
+    CHECK(spoilt == 0, "its level and speech probability finite every 10 ms");
+    maudDestroyNoiseSuppressor(s);
+}
+
 static void TestNoAllocation(void)
 {
     maudNoiseSuppressor* s = Make(maud_layoutStereo, 100.0f);
@@ -344,6 +385,7 @@ int main(void)
     TestChannels();
     TestFloor();
     TestHighPass();
+    TestHugeTone();
     TestRefused();
     TestNoAllocation();
     return s_failures == 0 ? 0 : 1;
