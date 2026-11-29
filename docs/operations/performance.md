@@ -1,0 +1,72 @@
+# Performance
+
+How fast maul-audio does its work next to the libraries a program would otherwise use for the same work, and the targets it holds itself to. `bench/` measures the library against its own baseline; `tools/compare/` measures it against its rivals.
+
+- [What is compared](#what-is-compared)
+- [Running the comparison](#running-the-comparison)
+- [Results](#results)
+- [Targets](#targets)
+
+## What is compared
+
+maul-audio owns no mixer, voices, resampler or decoders (a stream never resamples behind the host's back), so it is not compared with miniaudio on mixing, resampling or decoding. It is compared where a rival does the same work:
+
+| Work | maul-audio | Rivals |
+|---|---|---|
+| The device path: a stereo 48 kHz output whose callback only writes silence | the Pulse and PipeWire backends | miniaudio 0.11.26, through PulseAudio (it has no PipeWire backend) |
+| A binaural source, still and moving | `maudBinaural` on the shipped SADIE II set (128 taps) | Steam Audio 4.8.1's binaural effect on its default HRTF, nearest and bilinear |
+| A source into a third-order bed, and the bed decoded for both ears | `maudEncodeAmbisonic`, `maudBinauralDecoder` | Steam Audio's ambisonic encode and binaural effects; Resonance Audio, which renders every source through its bed |
+| A parametric reverb | `maudReverb` into a first-order bed | Steam Audio's parametric reflection effect into four channels; Resonance Audio's room effects |
+| Noise suppression and echo cancellation, mono, 16 and 48 kHz | `maudNoiseSuppressor`, `maudEchoCanceller` (0.2 s path) | WebRTC's audio processing module v2.1 (the freedesktop.org build PulseAudio and PipeWire use), each part alone; SpeexDSP 1.2.1 |
+
+Every rival is fetched at a fixed commit, or as a release archive checked by its SHA-256, in `tools/compare/CMakeLists.txt` and `tools/compare/run.sh`. Steam Audio is Valve's release binary, built with Intel IPP and choosing AVX2 or AVX-512 at run time, as programs ship it; the others are built from source in Release. maul-audio is built as it ships, for the x86-64 baseline (SSE2), with floating-point contraction off.
+
+Each DSP case runs 10 ms blocks on the same input: the best of five runs of 2,000 blocks after a warm-up, as time per block and its share of one core in real time, and its instructions per frame, counted by callgrind on 200 blocks. The device case measures the audio thread's CPU time between one callback's return and the next one's entry, over 20 s against a private PipeWire daemon and its PulseAudio server: the library's period loop and the platform client's work for it, without the host's callback.
+
+## Running the comparison
+
+```sh
+tools/compare/run.sh              # every case; writes out/compare/results.txt
+tools/compare/run.sh 'binaural'   # the cases whose name matches
+```
+
+It runs on Linux (on Windows, in the workspace's WSL distribution through its `tools/linux.sh`), needs `valgrind`, and builds WebRTC with Meson from a virtual environment of its own. Run it on a quiet machine, through the workspace's heavy-job wrapper. Timings are never a CI gate, and CI does not build `tools/compare/`.
+
+## Results
+
+Recorded on an AMD Ryzen 9 9950X, Ubuntu 24.04 under WSL 2, clang 20, Release. Times are per 10 ms block at the case's rate. Times moved by 10 to 30 % between two runs on this shared machine; instruction counts did not move. A ratio is maul-audio's time over the rival's from the same run, so above 1 means maul-audio is slower.
+
+| Work | maul-audio | Rival | Ratio |
+|---|---|---|---|
+| Device path, PulseAudio | 94.8 us (0.95 %) | miniaudio 170.2 us (1.70 %) | 0.56 |
+| Device path, PipeWire | 93.0 us (0.93 %) | none | |
+| Binaural source, still | 4.42 us, 262 instr/frame | Steam Audio, nearest: 1.99 us, 114 | 2.22 |
+| Binaural source, moving | 6.51 us, 349 | Steam Audio, bilinear: 4.17 us, 238 | 1.56 |
+| Binaural source, moving, with the near field | 8.12 us, 381 | (Steam Audio has none) | |
+| A source into the third-order bed | 1.91 us, 96 | Steam Audio: 0.61 us, 35; Resonance Audio, a source's share: 1.66 us, 82 | 3.12; 1.15 |
+| The third-order bed decoded binaurally | 48.7 us, 2,920 | Steam Audio: 32.2 us, 1,840; Resonance Audio, its bed's share: 63.7 us, 4,229 | 1.51; 0.77 |
+| A reverb | 35.4 us, 1,795 | Steam Audio, parametric: 24.1 us, 907; Resonance Audio's room effects: 34.4 us, 1,890 | 1.47; 1.03 |
+| Noise suppression, 16 kHz | 13.6 us, 1,210 | WebRTC: 3.67 us, 464; SpeexDSP: 4.36 us, 473 | 3.70 |
+| Noise suppression, 48 kHz | 27.8 us, 825 | WebRTC: 6.72 us, 294; SpeexDSP: 13.9 us, 487 | 4.13 |
+| Echo cancellation, 16 kHz | 19.9 us, 3,058 | WebRTC AEC3: 21.7 us, 2,361; SpeexDSP: 9.62 us, 1,637 | 0.92 |
+| Echo cancellation, 48 kHz | 54.4 us, 2,795 | WebRTC AEC3: 27.4 us, 1,005; SpeexDSP: 40.0 us, 2,030 | 1.99 |
+
+Resonance Audio's shares come from its pipeline with 1 and 16 moving sources: a source's share is the difference over 15 sources, its bed's the rest. Its room effects are the difference its reverb and early reflections make to one source. SpeexDSP's echo canceller is a single adaptive filter without WebRTC's or maul-audio's delay estimation and residual suppression, so it is listed but not a target.
+
+Instruction counts are not cycles: Steam Audio's AVX-512 instructions each do sixteen floats' work where maul-audio's SSE2 ones do four, and the 9950X runs both at about the same rate. Part of every gap to Steam Audio is that width.
+
+## Targets
+
+maul-audio aims to be no slower than the fastest rival doing the same work on the same machine. SpeexDSP is not a target where it does less work (its echo canceller), nor Steam Audio's nearest-neighbour binaural for a moving source, which switches responses without crossfading.
+
+| Target | Met | Issue |
+|---|---|---|
+| The device path no slower than miniaudio's on the same server | Yes (0.56) | |
+| A binaural source no slower than Steam Audio's (still: nearest, moving: bilinear) | No (2.22, 1.56) | #411 |
+| A source into the bed no slower than Steam Audio's | No (3.12) | #412 |
+| The bed decoded no slower than Steam Audio's | No (1.51) | #413 |
+| A reverb no slower than Steam Audio's parametric one | No (1.47) | #414 |
+| Noise suppression no slower than WebRTC's | No (3.70, 4.13) | #415 |
+| Echo cancellation no slower than WebRTC's AEC3 | 16 kHz yes (0.92), 48 kHz no (1.99) | #416 |
+
+When a change moves a row, run `tools/compare/run.sh` for its cases, quote both runs in the pull request, and record the row here.

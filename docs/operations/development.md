@@ -80,7 +80,7 @@ The golden renders are four scenes rendered through the offline backend at 48 kH
 
 ## Benchmarks
 
-`bench/` holds plain C benchmarks with fixed inputs, built with the library (`MAUL_AUDIO_BUILD_BENCH`): `maul-audio_bench_binaural`, `_bench_scene`, `_bench_speakers`, `_bench_control`, `_bench_voice`, `_bench_stream` and the family's `_bench`. Each prints the best of several runs beside its row in `bench/baseline.txt`, which records the figures and a budget per row on one machine. Timings are never a CI gate: wall time is not repeatable on shared runners.
+`bench/` holds plain C benchmarks with fixed inputs, built with the library (`MAUL_AUDIO_BUILD_BENCH`): `maul-audio_bench_binaural`, `_bench_scene`, `_bench_speakers`, `_bench_control`, `_bench_voice`, `_bench_stream` and the family's `_bench`. Each prints the best of several runs beside its row in `bench/baseline.txt`, which records the figures and a budget per row on one machine. Timings are never a CI gate: wall time is not repeatable on shared runners. `tools/compare/` measures the library against its rivals on the same work ([Performance](performance.md)).
 
 Measure in a Release build on a quiet machine, alternating the old and new code, and quote both in the pull request. When a change means to move a figure, record the row again in `bench/baseline.txt` and run `tools/cost_table.py` so the README's table follows; `tools/cost_table.py --check` fails when the two differ.
 
