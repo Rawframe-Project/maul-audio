@@ -19,6 +19,7 @@
 #include "maul-audio/scene.h"
 #include "maul-audio/spatializer.h"
 #include "maul-audio/speakers.h"
+#include "maul-audio/spectrum.h"
 #include "maul-audio/voice.h"
 
 // Creates from def with its version shifted by shift, and without its
@@ -84,6 +85,11 @@ static maudResult NoiseSuppressor(const maudNoiseSuppressorDef* def, void* out)
     return maudCreateNoiseSuppressor(def, out);
 }
 
+static maudResult SpectrumAnalyzer(const maudSpectrumAnalyzerDef* def, void* out)
+{
+    return maudCreateSpectrumAnalyzer(def, out);
+}
+
 static maudResult EchoCanceller(const maudEchoCancellerDef* def, void* out)
 {
     return maudCreateEchoCanceller(def, out);
@@ -130,6 +136,7 @@ int main(void)
     ALL(maudGainControlDef, maudDefaultGainControlDef(), GainControl);
     ALL(maudNoiseSuppressorDef, maudDefaultNoiseSuppressorDef(), NoiseSuppressor);
     ALL(maudEchoCancellerDef, maudDefaultEchoCancellerDef(), EchoCanceller);
+    ALL(maudSpectrumAnalyzerDef, maudDefaultSpectrumAnalyzerDef(), SpectrumAnalyzer);
     CHECK(all, "every root def stamped, and another version or no cookie refused");
     return s_failures == 0 ? 0 : 1;
 }

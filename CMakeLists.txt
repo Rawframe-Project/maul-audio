@@ -88,7 +88,8 @@ if(MAUL_AUDIO_BUILD_SHARED)
 else()
     set(MAUL_LIBRARY_KIND STATIC)
 endif()
-# What both parts use: results, allocators, buffers, channel layouts.
+# What both parts use: results, allocators, buffers, channel layouts, and the
+# spectrum analyzer, which needs only the real FFT.
 set(MAUL_AUDIO_BASE_SOURCES
     src/allocator.c
     src/base.c
@@ -100,7 +101,8 @@ set(MAUL_AUDIO_BASE_SOURCES
     src/layout.c
     src/real_fft.c
     src/real_fft_kernel.c
-    src/real_fft_kernel_avx2.c)
+    src/real_fft_kernel_avx2.c
+    src/spectrum.c)
 set(MAUL_AUDIO_DEVICE_SOURCES
     src/backend_offline.c
     src/clock.c
@@ -366,6 +368,7 @@ if(MAUL_AUDIO_BUILD_TESTS)
     maul_add_exports_test()
     maul_add_test(buffer)
     maul_add_test(layout WHITEBOX)
+    maul_add_test(spectrum)
     if(MAUL_AUDIO_SPATIAL)
         maul_add_test(ambisonics)
         maul_add_test(direct_effect)
@@ -1023,7 +1026,7 @@ endif()
 
 if(MAUL_AUDIO_INSTALL)
     # The public headers of the parts configured.
-    set(MAUL_PUBLIC_HEADERS base.h buffer.h layout.h)
+    set(MAUL_PUBLIC_HEADERS base.h buffer.h layout.h spectrum.h)
     if(MAUL_AUDIO_DEVICE)
         list(APPEND MAUL_PUBLIC_HEADERS context.h device.h focus.h notification.h objects.h
              offline.h stream.h voice.h)

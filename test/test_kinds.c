@@ -17,6 +17,7 @@
 #include "maul-audio/offline.h"
 #include "maul-audio/spatializer.h"
 #include "maul-audio/speakers.h"
+#include "maul-audio/spectrum.h"
 #include "maul-audio/stream.h"
 #include "maul-audio/voice.h"
 
@@ -176,6 +177,20 @@ static void TestVoice(int32_t below)
           "a noise suppressor's layout");
 }
 
+static void TestSpectrum(int32_t below)
+{
+    float edges[3] = {1.0f, 2.0f, 3.0f};
+    CHECK(maudGetSpectrumBandEdges(below, 2, 100.0f, 400.0f, edges) == maud_errorInvalid &&
+              edges[0] == 1.0f,
+          "a band spacing");
+    maudSpectrumAnalyzerDef analyzerDef = maudDefaultSpectrumAnalyzerDef();
+    analyzerDef.layout = below;
+    maudSpectrumAnalyzer* analyzer = (maudSpectrumAnalyzer*)&analyzerDef;
+    CHECK(maudCreateSpectrumAnalyzer(&analyzerDef, &analyzer) == maud_errorInvalid &&
+              analyzer == nullptr,
+          "a spectrum analyzer's layout");
+}
+
 int main(void)
 {
     maudContextDef def = maudDefaultContextDef();
@@ -197,6 +212,7 @@ int main(void)
         TestStream(context, below);
         TestSpatial(below);
         TestVoice(below);
+        TestSpectrum(below);
     }
     CHECK(maudDestroyContext(context) == maud_success, "destroyed");
     return s_failures == 0 ? 0 : 1;

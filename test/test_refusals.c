@@ -5,10 +5,10 @@
 // allocator. Refusing each of an object's blocks in turn gives
 // maud_errorCapacity, never a crash or a half-made object, and holds
 // nothing; once every block is given, it is made. The objects: an HRTF
-// set, the effects and decoders, the voice processors, a scene, a
-// spatializer with reflections and paths whose probe set is baked,
-// saved and loaded, and an offline context with an output and a duplex
-// stream.
+// set, the effects and decoders, the voice processors, the spectrum
+// analyzer, a scene, a spatializer with reflections and paths whose
+// probe set is baked, saved and loaded, and an offline context with an
+// output and a duplex stream.
 
 #include "test_harness.h"
 
@@ -20,6 +20,7 @@
 #include "maul-audio/scene.h"
 #include "maul-audio/spatializer.h"
 #include "maul-audio/speakers.h"
+#include "maul-audio/spectrum.h"
 #include "maul-audio/stream.h"
 #include "maul-audio/voice.h"
 
@@ -256,6 +257,18 @@ static void UndoEchoCanceller(void* made)
     maudDestroyEchoCanceller(*(maudEchoCanceller**)made);
 }
 
+static maudResult MakeSpectrumAnalyzer(const maudAllocator* allocator, void* made)
+{
+    maudSpectrumAnalyzerDef def = maudDefaultSpectrumAnalyzerDef();
+    def.allocator = *allocator;
+    return maudCreateSpectrumAnalyzer(&def, made);
+}
+
+static void UndoSpectrumAnalyzer(void* made)
+{
+    maudDestroySpectrumAnalyzer(*(maudSpectrumAnalyzer**)made);
+}
+
 // A closed 5 by 4 by 3 m office.
 static maudResult MakeOffice(const maudAllocator* allocator, maudScene** sceneOut)
 {
@@ -420,6 +433,7 @@ int main(void)
     Sweep("gain control", MakeGainControl, UndoGainControl);
     Sweep("noise suppressor", MakeNoiseSuppressor, UndoNoiseSuppressor);
     Sweep("echo canceller", MakeEchoCanceller, UndoEchoCanceller);
+    Sweep("spectrum analyzer", MakeSpectrumAnalyzer, UndoSpectrumAnalyzer);
     Sweep("scene", MakeScene, UndoScene);
     maudAllocator c = {0};
     CHECK(MakeOffice(&c, &s_office) == maud_success, "the office");
