@@ -14,6 +14,7 @@
 // Each library does that one part alone: WebRTC with only that part of
 // its config enabled, SpeexDSP's preprocessor with only its denoiser.
 
+#include "aec_split.h"
 #include "compare.h"
 
 #include "maul-audio/voice.h"
@@ -126,6 +127,31 @@ void AddMaul(int rate)
                                                         (uint32_t)input->frames, nullptr);
                      };
                  });
+    if (rate == 48000)
+    {
+        // The band-split prototype (aec_split.h): a canceller at 16 kHz
+        // below 8 kHz, one gain a block above, and with the high band's
+        // own echo model (split2).
+        for (bool model : {false, true})
+        {
+            compare::Add(model ? "split2.aec.48k" : "split.aec.48k", rate / 100,
+                         [rate, model]() -> std::function<void(int)>
+                         {
+                             auto c = std::make_shared<aec_split::Canceller>();
+                             if (!c->Init(model))
+                             {
+                                 return {};
+                             }
+                             auto input = std::make_shared<Input>(rate);
+                             auto frames = std::make_shared<std::vector<float>>(input->frames);
+                             return [=](int i)
+                             {
+                                 std::copy_n(input->Echo(i), input->frames, frames->data());
+                                 c->Process(frames->data(), input->Render(i));
+                             };
+                         });
+        }
+    }
 }
 
 void AddSpeex(int rate)
