@@ -32,6 +32,15 @@ tools/compare/run.sh 'binaural'   # the cases whose name matches
 
 It runs on Linux (on Windows, in the workspace's WSL distribution through its `tools/linux.sh`), needs `valgrind`, and builds WebRTC with Meson from a virtual environment of its own. Run it on a quiet machine, through the workspace's heavy-job wrapper. Timings are never a CI gate, and CI does not build `tools/compare/`.
 
+Echo cancellation's quality at 48 kHz, below and above 8 kHz, is measured on the same build:
+
+```sh
+tools/compare/aec_quality.sh synthetic   # formant-synthesized speech; writes out/compare/aec-quality-synthetic.txt
+tools/compare/aec_quality.sh vctk        # VCTK 0.92's recordings, fetched once (11.7 GB) and checked by hash
+```
+
+Each scene (`tools/compare/aec_quality.cpp`) plays 40 s of far end, near end alone, double talk and an echo path change through 48 kHz paths whose highs decay faster. For the full-band canceller, a band-split prototype (`aec_split.h`) and WebRTC's AEC3, it gives the echo removed (ERLE), the time to reach 10 and 20 dB, the near end's gain while both speak, and the echo removed while both speak. The two corpora are reported apart.
+
 ## Results
 
 Recorded on an AMD Ryzen 9 9950X, Ubuntu 24.04 under WSL 2, clang 20, Release. Times are per 10 ms block at the case's rate. Times moved by 10 to 30 % between two runs on this shared machine; instruction counts did not move. A ratio is maul-audio's time over the rival's from the same run, so above 1 means maul-audio is slower.
@@ -67,6 +76,16 @@ maul-audio aims to be no slower than the fastest rival doing the same work on th
 | The bed decoded no slower than Steam Audio's | Yes (0.82) | #413 |
 | A reverb no slower than Steam Audio's parametric one | Yes (0.76) | #414 |
 | Noise suppression no slower than WebRTC's | Yes (0.87, 0.96) | #415 |
-| Echo cancellation no slower than WebRTC's AEC3 | 16 kHz yes (0.69), 48 kHz no (1.48) | #416 |
+| Echo cancellation no slower than WebRTC's AEC3 | 16 kHz yes (0.69); 48 kHz no (1.48), a chosen quality trade | #416 |
 
 When a change moves a row, run `tools/compare/run.sh` for its cases, quote both runs in the pull request, and record the row here.
+
+At 48 kHz the echo canceller stays full band, at about 1.5 times AEC3's cost, by choice. AEC3 adapts its filter below 8 kHz only and gives the band above one gain from the band below; a prototype that does the same (`aec_split.h`, with a power model of the high band's echo of its own) costs 0.88 of AEC3's, but above 8 kHz it removes less echo than AEC3 on both corpora, and less than the full band on real speech. Means over six scenes each, above 8 kHz:
+
+| Above 8 kHz | Full band | Split prototype | AEC3 |
+|---|---|---|---|
+| Echo removed, far end alone (VCTK; synthetic) | 29.1; 52.3 dB | 26.0; 28.1 dB | 38.7; 29.9 dB |
+| Echo removed while both speak | 11.5; 24.3 dB | 8.4; 16.3 dB | 14.6; 8.0 dB |
+| The near end's gain while both speak | -9.1; -1.5 dB | -20.1; -11.2 dB | -35.4; -29.0 dB |
+
+AEC3 buys its echo removal above 8 kHz by taking the near end's highs out while both speak, 35 dB on real speech; the full band keeps them within 9 dB.
