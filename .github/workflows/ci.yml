@@ -267,7 +267,7 @@ jobs:
           cmake -S cmake/HeaderCheck -B out/headers
           cmake --build out/headers --config Release
 
-  # The two loaders of hostile files, the geometry a host hands over
+  # The three loaders of hostile files, the geometry a host hands over
   # (fuzz_scene), the spatializer's calls against a hostile host
   # (fuzz_spatializer) and the voice processors' defs and frames
   # (fuzz_voice) under libFuzzer, one cell per target, from the
@@ -289,7 +289,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [fuzz_hrtf, fuzz_bake, fuzz_scene, fuzz_spatializer, fuzz_voice]
+        target: [fuzz_hrtf, fuzz_bake, fuzz_analysis, fuzz_scene, fuzz_spatializer, fuzz_voice]
     env:
       TARGET: ${{ matrix.target }}
       FUZZ_SECONDS: ${{ github.event_name == 'pull_request' && 20 || (github.event_name == 'schedule' || inputs.nightly) && 600 || 90 }}
