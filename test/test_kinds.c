@@ -16,6 +16,7 @@
 #include "maul-audio/focus.h"
 #include "maul-audio/layout.h"
 #include "maul-audio/offline.h"
+#include "maul-audio/pitch.h"
 #include "maul-audio/spatializer.h"
 #include "maul-audio/speakers.h"
 #include "maul-audio/spectrum.h"
@@ -190,6 +191,11 @@ static void TestSpectrum(int32_t below)
     CHECK(maudCreateSpectrumAnalyzer(&analyzerDef, &analyzer) == maud_errorInvalid &&
               analyzer == nullptr,
           "a spectrum analyzer's layout");
+    maudPitchShifterDef shifterDef = maudDefaultPitchShifterDef();
+    shifterDef.layout = below;
+    maudPitchShifter* shifter = (maudPitchShifter*)&shifterDef;
+    CHECK(maudCreatePitchShifter(&shifterDef, &shifter) == maud_errorInvalid && shifter == nullptr,
+          "a pitch shifter's layout");
     maudSignalAnalyzerDef signalDef = maudDefaultSignalAnalyzerDef();
     signalDef.layout = below;
     maudSignalAnalyzer* signal = (maudSignalAnalyzer*)&signalDef;

@@ -98,6 +98,7 @@ pipewire_card: context context_core device form pipewire_core
 pipewire_core: context_core pipewire_api
 pipewire_parse:
 pipewire_stream: clock context context_core follow period pipewire_core pipewire_parse retry thread xrun
+pitch: allocator flush portable_math real_fft
 portable_math:
 probe_bake: allocator path_search portable_math probe_graph
 probe_graph: allocator exact_scale fpenv host_tasks

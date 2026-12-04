@@ -105,6 +105,7 @@ set(MAUL_AUDIO_BASE_SOURCES
     src/file_fields.c
     src/fpenv.c
     src/layout.c
+    src/pitch.c
     src/portable_math.c
     src/real_fft.c
     src/real_fft_kernel.c
@@ -373,6 +374,7 @@ if(MAUL_AUDIO_BUILD_TESTS)
     maul_add_test(buffer)
     maul_add_test(layout WHITEBOX)
     maul_add_test(spectrum)
+    maul_add_test(pitch)
     maul_add_test(analysis)
     maul_audio_test_data(analysis)
     maul_add_test(portable_math WHITEBOX)
@@ -1033,7 +1035,7 @@ endif()
 
 if(MAUL_AUDIO_INSTALL)
     # The public headers of the parts configured.
-    set(MAUL_PUBLIC_HEADERS analysis.h base.h buffer.h layout.h spectrum.h)
+    set(MAUL_PUBLIC_HEADERS analysis.h base.h buffer.h layout.h pitch.h spectrum.h)
     if(MAUL_AUDIO_DEVICE)
         list(APPEND MAUL_PUBLIC_HEADERS context.h device.h focus.h notification.h objects.h
              offline.h stream.h voice.h)

@@ -16,6 +16,7 @@
 #include "maul-audio/analysis.h"
 #include "maul-audio/direct.h"
 #include "maul-audio/hrtf.h"
+#include "maul-audio/pitch.h"
 #include "maul-audio/reverb.h"
 #include "maul-audio/scene.h"
 #include "maul-audio/spatializer.h"
@@ -86,6 +87,11 @@ static maudResult NoiseSuppressor(const maudNoiseSuppressorDef* def, void* out)
     return maudCreateNoiseSuppressor(def, out);
 }
 
+static maudResult PitchShifter(const maudPitchShifterDef* def, void* out)
+{
+    return maudCreatePitchShifter(def, out);
+}
+
 static maudResult SpectrumAnalyzer(const maudSpectrumAnalyzerDef* def, void* out)
 {
     return maudCreateSpectrumAnalyzer(def, out);
@@ -148,6 +154,7 @@ int main(void)
     ALL(maudNoiseSuppressorDef, maudDefaultNoiseSuppressorDef(), NoiseSuppressor);
     ALL(maudEchoCancellerDef, maudDefaultEchoCancellerDef(), EchoCanceller);
     ALL(maudSpectrumAnalyzerDef, maudDefaultSpectrumAnalyzerDef(), SpectrumAnalyzer);
+    ALL(maudPitchShifterDef, maudDefaultPitchShifterDef(), PitchShifter);
     ALL(maudSignalAnalyzerDef, maudDefaultSignalAnalyzerDef(), SignalAnalyzer);
     ALL(maudSignalAnalysisDef, maudDefaultSignalAnalysisDef(), SignalAnalysis);
     CHECK(all, "every root def stamped, and another version or no cookie refused");

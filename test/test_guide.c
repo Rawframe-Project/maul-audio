@@ -28,6 +28,7 @@
 #include "maul-audio/layout.h"
 #include "maul-audio/notification.h"
 #include "maul-audio/offline.h"
+#include "maul-audio/pitch.h"
 #include "maul-audio/reverb.h"
 #include "maul-audio/spectrum.h"
 #include "maul-audio/stream.h"
@@ -325,6 +326,34 @@ static void GuideSpectrum(void)
           "the spectrum snippet reads a 1 kHz sine in its thirds of an octave");
 }
 
+static void GuidePitch(void)
+{
+    float* frames = s_frames;
+    uint32_t frameCount = 2400;
+    for (uint32_t i = 0; i < frameCount * 2; ++i)
+    {
+        s_frames[i] = 0.5f * sinf(2.0f * 3.14159265f * 440.0f * (float)(i / 2) / 48000.0f);
+    }
+    // clang-format off
+    maudPitchShifterDef def = maudDefaultPitchShifterDef();   // 48 kHz, stereo, a window of 2,048
+    maudPitchShifter* shifter = NULL;
+    maudResult result = maudCreatePitchShifter(&def, &shifter);
+    if (result == maud_success)
+    {
+        maudPitchShiftParams params = {.semitones = 5.0f};   // a fourth up
+        result = maudPitchShifter_Process(shifter, &params, frames, frames, frameCount);
+    }
+    maudDestroyPitchShifter(shifter);
+    // clang-format on
+    float loudest = 0.0f;
+    for (uint32_t i = 2048 * 2; i < frameCount * 2; ++i)
+    {
+        loudest = fabsf(s_frames[i]) > loudest ? fabsf(s_frames[i]) : loudest;
+    }
+    CHECK(result == maud_success && loudest > 0.1f,
+          "the pitch snippet shifts a sine and plays it after the latency");
+}
+
 static uint8_t s_stored[65536];
 
 // Saves a two-second click track's analysis into s_stored, returning its
@@ -566,6 +595,7 @@ int main(void)
     GuideNoise();
     GuideEcho();
     GuideSpectrum();
+    GuidePitch();
     GuideAnalysis();
     maudHrtf* hrtf = GuideHrtf();
     if (hrtf != nullptr)
