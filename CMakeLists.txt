@@ -847,11 +847,7 @@ endif()
 
 # The browser pages, in headless Chrome through puppeteer (MAUD_PUPPETEER
 # names its module; test/web/package.json pins it): each on a cross-origin
-# isolated page and on a plain one. Three are quarantined, run every night
-# instead of in the pull request check, and leave quarantine after 14
-# nightly runs in a row pass: page_clock (#3) and page_loopback (#4),
-# which measure timing and capture in a real browser, and page_web_plain
-# (#5), whose xrun counts follow how busy the main thread is.
+# isolated page and on a plain one.
 if(MAUL_AUDIO_BUILD_TESTS AND MAUL_AUDIO_DEVICE AND EMSCRIPTEN)
     find_program(MAUL_AUDIO_NODE node REQUIRED)
     function(maul_audio_page name page)
@@ -865,7 +861,6 @@ if(MAUL_AUDIO_BUILD_TESTS AND MAUL_AUDIO_DEVICE AND EMSCRIPTEN)
     endfunction()
     maul_audio_page(page_web_isolated page_web 1)
     maul_audio_page(page_web_plain page_web 0)
-    maul_quarantine(page_web_plain)
     maul_audio_page(page_web_denied page_web 0 deny)
     foreach(isolated 1 0)
         if(isolated)
@@ -878,7 +873,6 @@ if(MAUL_AUDIO_BUILD_TESTS AND MAUL_AUDIO_DEVICE AND EMSCRIPTEN)
         endforeach()
         maul_audio_page(page_loopback_${kind} page_loopback ${isolated} loopback)
         maul_audio_page(page_clock_${kind} page_clock ${isolated})
-        maul_quarantine(page_loopback_${kind} page_clock_${kind})
     endforeach()
 endif()
 

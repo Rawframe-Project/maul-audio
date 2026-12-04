@@ -400,10 +400,11 @@ jobs:
           fi
       # A quarantined page's failure is a known flake, reported in the
       # job summary; a skip, a sanitizer report or a crash fails the step.
+      # No page is quarantined now, so the step finds none and passes.
       - name: Quarantined pages
         id: quarantined
         if: github.event_name == 'schedule' || inputs.nightly
-        run: tools/run_quarantine.sh out/web-emscripten --no-tests=error
+        run: tools/run_quarantine.sh out/web-emscripten
       # A quarantined flake passes the step but keeps its logs.
       - name: Test logs
         if: failure() || steps.quarantined.outputs.failed == 'true'
