@@ -5,6 +5,14 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every file format.
 
+## [0.9.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.8.0...v0.9.0) (2026-12-04)
+
+0.9.0 lets the reverb run at any rate from 8 kHz up, where it needed 44.1 kHz at least, so it can share a mixer's rate, a browser's included. From 44.1 kHz up it designs the same filters as before. Rebuild against it: a def made with 0.8.0's headers carries 0.8.0's version, which the library refuses.
+
+### Added
+
+- The reverb takes rates from 8,000 Hz, where it took 44,100 Hz at least; 384,000 Hz stays the top. Its lines scale with the rate, and its decay follows the octaves that fit: each octave whose centre (31.25 Hz to 16 kHz) lies below 0.4 of the rate decays at its requested time, within 8 % from 8 to 32 kHz, and frequencies above the highest of them decay about as it does. Below 25,142 Hz the band above 8 kHz does not fit under 0.45 of the rate: the middle band reaches up to that point, and the high band's `level` and `tailLevel` are ignored. Who hears it: a host whose mixer runs below 44.1 kHz, which now gets a reverb where creating one failed ([#443](https://github.com/Rawframe-Project/maul-audio/pull/443)).
+
 ## [0.8.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.7.0...v0.8.0) (2026-12-04)
 
 0.8.0 adds a spectrum analyzer, an offline analysis of loudness, onsets, tempo and beats, and a pitch shifter that keeps duration, all in the base part. On Core Audio a device's native layout now comes from its speaker labels, and on Windows an object stream refused for spatial sound being off answers that it is unsupported. Through PipeWire's PulseAudio server, the PulseAudio backend's output clock now gives the time a frame is heard, about 30 ms later than it did. The binaural effect, the ambisonic encode, the speaker panner and the reverb run faster with the same output bits. The voice processors run faster too, and their output moves in its last bits, which nobody hears. Rebuild against it: the API and the ABI change.
