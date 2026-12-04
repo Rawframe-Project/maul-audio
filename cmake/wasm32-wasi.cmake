@@ -19,3 +19,7 @@ set(CMAKE_C_COMPILER_TARGET wasm32-wasi)
 set(CMAKE_CXX_COMPILER_TARGET wasm32-wasi)
 set(CMAKE_CROSSCOMPILING_EMULATOR node;--no-warnings;${CMAKE_CURRENT_LIST_DIR}/../test/wasi_run.mjs)
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+# CMake's compiler checks build a static library rather than link a
+# program: the library and its tests are C, and C++ only compiles (the
+# public headers' C++17 check), so no libc++ for wasm32 is needed.
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
