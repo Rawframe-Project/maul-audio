@@ -5,6 +5,13 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every file format.
 
+## [0.9.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.8.0...v0.9.0) (2026-12-04)
+
+
+### Added
+
+* **reverb:** run from 8 kHz up ([#443](https://github.com/Rawframe-Project/maul-audio/issues/443)) ([a0bd418](https://github.com/Rawframe-Project/maul-audio/commit/a0bd418d1efa0ac1d00043f38e042d77111934ce))
+
 ## [0.8.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.7.0...v0.8.0) (2026-12-04)
 
 0.8.0 adds a spectrum analyzer, an offline analysis of loudness, onsets, tempo and beats, and a pitch shifter that keeps duration, all in the base part. On Core Audio a device's native layout now comes from its speaker labels, and on Windows an object stream refused for spatial sound being off answers that it is unsupported. Through PipeWire's PulseAudio server, the PulseAudio backend's output clock now gives the time a frame is heard, about 30 ms later than it did. The binaural effect, the ambisonic encode, the speaker panner and the reverb run faster with the same output bits. The voice processors run faster too, and their output moves in its last bits, which nobody hears. Rebuild against it: the API and the ABI change.
