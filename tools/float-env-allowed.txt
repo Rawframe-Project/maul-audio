@@ -28,6 +28,7 @@ copies stored values, or stores an id, a flag or bytes, and computes no floats:
     maudSpatializer_GetReverbResult
     maudSpatializer_GetMisuse
     maudSpeakerDecoder_GetMatrix
+    maudSpectrumAnalyzer_GetBins
     maudSpatializer_LatchResults
     maudProbeSet_Save
     maudSpatializer_SetPathingProbeSet
@@ -42,6 +43,7 @@ destroys an object or a slot, computing no floats:
     maudDestroyGainControl
     maudDestroyHrtf
     maudDestroyNoiseSuppressor
+    maudDestroySpectrumAnalyzer
     maudDestroyProbeSet
     maudDestroyReverb
     maudDestroySceneInstance
@@ -68,6 +70,8 @@ the rendering side, reproducible on one platform and build in the same float env
     maudSpatializer_RenderReflections
     maudRotateAmbisonic
     maudNoiseSuppressor_Suppress
+    maudSpectrumAnalyzer_Analyze
+    maudSpectrumAnalyzer_GetBands
 
 makes, resets or feeds the rendering side, whose output is reproducible on one platform and build, not promised the same bits:
     maudCreateBinaural
@@ -76,6 +80,9 @@ makes, resets or feeds the rendering side, whose output is reproducible on one p
     maudCreateEchoCanceller
     maudCreateGainControl
     maudCreateNoiseSuppressor
+    maudCreateSpectrumAnalyzer
+    maudGetSpectrumBandEdges
+    maudSpectrumAnalyzer_Reset
     maudCreateReverb
     maudCreateSpeakerDecoder
     maudCreateSpeakerPanner

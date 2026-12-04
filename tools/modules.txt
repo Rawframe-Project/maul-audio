@@ -125,6 +125,7 @@ spatializer_paths: bake_file fpenv pathing probe_bake probe_graph probe_sets ref
 spatializer_state: pathing probe_sets reflections reverb_estimate
 speaker_decoder: allocator overlap spherical_harmonics
 speaker_panner: allocator overlap ramp ramp_mix spherical_harmonics
+spectrum: allocator flush real_fft
 spherical_harmonics: exact_scale
 staged: partitioned
 stream: backend clock context context_core duplex follow period stream_open thread

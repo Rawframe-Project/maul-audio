@@ -6,6 +6,7 @@
 - [Devices and streams](user/devices-and-streams.md): contexts, devices, playing and capturing, following the default, notifications, suspension, timing, duplex, loopback, exclusive and object streams.
 - [Offline rendering](user/offline-rendering.md): rendering without hardware, and scripting device changes for tests.
 - [Voice processing](user/voice-processing.md): the platform's processing and the library's detector, gain control, noise suppressor and echo canceller.
+- [Analysis](user/analysis.md): the spectrum analyzer, for meters and anything that follows a signal's bands.
 - [Spatial audio](user/spatial-audio.md): HRTF sets, the binaural effect, the ambisonic bed, speakers, the direct effect and the reverb.
 - [Environments](user/environments.md): the spatializer, scenes, reverberation, reflections, probe sets, paths and bakes.
 - [Platforms](user/platforms.md): what each platform needs, and what to check when there is no sound.
@@ -16,7 +17,7 @@
 
 - [Overview](internals/overview.md): the library profile and how the parts fit.
 - [Glossary](internals/glossary.md).
-- [Real-time rules](internals/realtime.md), [Devices](internals/devices.md), [Streams](internals/streams.md), [Backends](internals/backends.md), [The web](internals/web.md), [Voice processing](internals/voice-processing.md).
+- [Real-time rules](internals/realtime.md), [Devices](internals/devices.md), [Streams](internals/streams.md), [Backends](internals/backends.md), [The web](internals/web.md), [Voice processing](internals/voice-processing.md), [Analysis](internals/analysis.md).
 - [Spatial rendering](internals/spatial-rendering.md), [Propagation](internals/propagation.md), [File formats](internals/file-formats.md).
 - [Maul conventions](internals/maul-conventions.md): the rules every Maul library follows.
 

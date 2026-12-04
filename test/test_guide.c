@@ -28,6 +28,7 @@
 #include "maul-audio/notification.h"
 #include "maul-audio/offline.h"
 #include "maul-audio/reverb.h"
+#include "maul-audio/spectrum.h"
 #include "maul-audio/stream.h"
 #include "maul-audio/voice.h"
 
@@ -285,6 +286,44 @@ static void GuideEcho(void)
     CHECK(result == maud_success, "the echo snippet runs a block through");
 }
 
+static void GuideSpectrum(void)
+{
+    const float* frames = s_frames;
+    uint32_t frameCount = 4800;
+    for (uint32_t i = 0; i < frameCount; ++i)
+    {
+        s_frames[i] = sinf(2.0f * 3.14159265f * 1000.0f * (float)i / 48000.0f);
+    }
+    // clang-format off
+    maudSpectrumAnalyzerDef def = maudDefaultSpectrumAnalyzerDef();   // 48 kHz, mono, ten octaves
+    def.bandCount = 30;   // thirds of an octave from 20 Hz
+    maudResult result = maudGetSpectrumBandEdges(maud_bandSpacingLogarithmic, 30, 20.0f, 20480.0f,
+                                                 def.bandEdges);
+    maudSpectrumAnalyzer* analyzer = NULL;
+    if (result == maud_success)
+    {
+        result = maudCreateSpectrumAnalyzer(&def, &analyzer);
+    }
+    float levels[30];
+    if (result == maud_success)
+    {
+        result = maudSpectrumAnalyzer_Analyze(analyzer, frames, frameCount, NULL);
+    }
+    if (result == maud_success)
+    {
+        result = maudSpectrumAnalyzer_GetBands(analyzer, NULL, levels, 30);   // in dB
+    }
+    maudDestroySpectrumAnalyzer(analyzer);
+    // clang-format on
+    float loudest = -200.0f;
+    for (int b = 0; b < 30; ++b)
+    {
+        loudest = levels[b] > loudest ? levels[b] : loudest;
+    }
+    CHECK(result == maud_success && loudest > -10.0f && loudest < -3.0f,
+          "the spectrum snippet reads a 1 kHz sine in its thirds of an octave");
+}
+
 static unsigned char s_set[900000];
 static float s_mono[480];
 static float s_left[480];
@@ -465,6 +504,7 @@ int main(void)
     GuideOffline();
     GuideNoise();
     GuideEcho();
+    GuideSpectrum();
     maudHrtf* hrtf = GuideHrtf();
     if (hrtf != nullptr)
     {
