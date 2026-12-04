@@ -7,39 +7,43 @@ may change the API, the ABI and every file format.
 
 ## [0.8.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.7.0...v0.8.0) (2026-12-04)
 
-
-### ⚠ BREAKING CHANGES
-
-* **wasapi:** on Windows, maudCreateStream refuses an object stream on an output whose spatial sound is off (spatialObjectCount 0) with maud_errorUnsupported, where it returned maud_errorPlatform.
-* **coreaudio:** on Core Audio, maudDeviceInfo.nativeLayout is the largest layout whose every speaker the device's preferred channel layout names, where it was the layout of the channel count: a device of 16 channels labeled from Left (BlackHole 16ch) reports 7.1 where it reported none, and one of 8 channels with no back speakers reports 5.1 where it reported 7.1. A change of the preferred layout is reported as maud_notifyDeviceFormatChanged.
+0.8.0 adds a spectrum analyzer, an offline analysis of loudness, onsets, tempo and beats, and a pitch shifter that keeps duration, all in the base part. On Core Audio a device's native layout now comes from its speaker labels, and on Windows an object stream refused for spatial sound being off answers that it is unsupported. Through PipeWire's PulseAudio server, the PulseAudio backend's output clock now gives the time a frame is heard, about 30 ms later than it did. The binaural effect, the ambisonic encode, the speaker panner and the reverb run faster with the same output bits. The voice processors run faster too, and their output moves in its last bits, which nobody hears. Rebuild against it: the API and the ABI change.
 
 ### Added
 
-* a pitch shifter that keeps duration and the stereo image ([#437](https://github.com/Rawframe-Project/maul-audio/issues/437)) ([d84671f](https://github.com/Rawframe-Project/maul-audio/commit/d84671ff06749f202a4961ace3bab22797f1d081))
-* a spectrum analyzer of a signal's power in chosen bands ([#435](https://github.com/Rawframe-Project/maul-audio/issues/435)) ([e4369c9](https://github.com/Rawframe-Project/maul-audio/commit/e4369c929c17360cb95e8381807dedc6d1d2a298))
-* an offline analysis of loudness, onsets and beats ([#436](https://github.com/Rawframe-Project/maul-audio/issues/436)) ([b6064da](https://github.com/Rawframe-Project/maul-audio/commit/b6064da61f535fb14f3f8a132ed8c8abb9983245))
-* **offline:** script a device that refuses streams ([#405](https://github.com/Rawframe-Project/maul-audio/issues/405)) ([2732454](https://github.com/Rawframe-Project/maul-audio/commit/273245432b8f9eeb2e1389d03b00c06b71fa15b8)), closes [#403](https://github.com/Rawframe-Project/maul-audio/issues/403)
+- A spectrum analyzer (`maul-audio/spectrum.h`): the power of a signal in up to 64 bands the host chooses, linear and in dB, smoothed by an attack and a release, and each frequency's power unsmoothed. A sine of amplitude `a` reads `a^2 / 2` in its band. It takes frames in any count, and its readings do not depend on how the frames are cut. `maudGetSpectrumBandEdges` spaces bands linearly or logarithmically. It is real-time safe after creation ([#435](https://github.com/Rawframe-Project/maul-audio/pull/435)).
+- An offline signal analysis (`maul-audio/analysis.h`). A signal analyzer takes a whole signal in any cuts and saves a `.maudanalysis` file:
+  - BS.1770-4 integrated loudness and EBU Tech 3342 loudness range;
+  - momentary and short-term loudness curves on 100 ms steps;
+  - sample and true peaks;
+  - onsets, tempo and beats.
 
-
-### Fixed
-
-* **bench:** time the benchmarks with a monotonic clock ([#423](https://github.com/Rawframe-Project/maul-audio/issues/423)) ([d6ba5ec](https://github.com/Rawframe-Project/maul-audio/commit/d6ba5ec349c5b9e41059352eaf11cc8757012515))
-* **coreaudio:** take a device's native layout from its channel labels ([#401](https://github.com/Rawframe-Project/maul-audio/issues/401)) ([369de15](https://github.com/Rawframe-Project/maul-audio/commit/369de15fdcd0806fccf3393dbe345ac5354c3855)), closes [#393](https://github.com/Rawframe-Project/maul-audio/issues/393)
-* **pulse:** count the target length PipeWire's server reads ahead ([#440](https://github.com/Rawframe-Project/maul-audio/issues/440)) ([534aa48](https://github.com/Rawframe-Project/maul-audio/commit/534aa483dede9a6c12d00fe1cf44a18b67dfc7c4))
-* time sample_devices's reports by the host clock ([#407](https://github.com/Rawframe-Project/maul-audio/issues/407)) ([304c06e](https://github.com/Rawframe-Project/maul-audio/commit/304c06eac14a0243019d62dba03f0e4096ede223)), closes [#397](https://github.com/Rawframe-Project/maul-audio/issues/397)
-* **wasapi:** refuse objects with spatial sound off as unsupported ([#404](https://github.com/Rawframe-Project/maul-audio/issues/404)) ([b99efbe](https://github.com/Rawframe-Project/maul-audio/commit/b99efbe180a4b2ae8c09efb9704cdb82fafeac10)), closes [#395](https://github.com/Rawframe-Project/maul-audio/issues/395)
-
+  The same frames give the same bytes on every platform, compiler and cut. `maudLoadSignalAnalysis` checks a file whole before it allocates, and the getters read it. The format is version 1 in `docs/internals/file-formats.md` ([#436](https://github.com/Rawframe-Project/maul-audio/pull/436)).
+- A pitch shifter (`maul-audio/pitch.h`), in the base part: it moves a signal's pitch by up to 24 semitones each way and keeps its duration and its stereo image, by frequency-domain peak shifting with every channel on one plan. It takes interleaved frames in any count, in place allowed, and returns them a window later (`maudPitchShifter_GetLatency`, 2,048 frames by default, from 256 to 8,192). A new shift moves from the previous call's across the call. Its processing is real-time safe. About 30 us per 10 ms of 48 kHz stereo on one desktop core; `sample_pitch` shifts a WAV file for listening ([#437](https://github.com/Rawframe-Project/maul-audio/pull/437)).
+- `maudOfflineDevice_SetRefusal` scripts an offline device that refuses streams, as a held device or a refused format does. While a refusal is set, a stream created on the device fails with it, and a stream on the device is suspended with `maud_suspendPlatform` until the refusal clears or the stream moves. Hosts can now test their handling of a busy device without one ([#405](https://github.com/Rawframe-Project/maul-audio/pull/405)).
 
 ### Changed
 
-* **ambisonics:** mix a source into many outputs as one vector pass ([#426](https://github.com/Rawframe-Project/maul-audio/issues/426)) ([2295856](https://github.com/Rawframe-Project/maul-audio/commit/22958568eaa805288fc9aff19067988a31521608))
-* **binaural:** run the FIR as vector kernels chosen at run time ([#427](https://github.com/Rawframe-Project/maul-audio/issues/427)) ([39778a4](https://github.com/Rawframe-Project/maul-audio/commit/39778a4a70a919ea674786b068f66dee83812d4d))
-* **binaural:** run the FIR sixteen lanes wide where AVX-512 runs ([#439](https://github.com/Rawframe-Project/maul-audio/issues/439)) ([fc9a2c7](https://github.com/Rawframe-Project/maul-audio/commit/fc9a2c771e44226fdf4a765834e21296f52e6b1d))
-* **reverb:** run the network's sample loop as vector kernels ([#428](https://github.com/Rawframe-Project/maul-audio/issues/428)) ([d4aa82a](https://github.com/Rawframe-Project/maul-audio/commit/d4aa82a69b6966a7d695ee70260e72d5024f7a7c))
-* **voice:** shorten the noise suppressor's dependency chains ([#424](https://github.com/Rawframe-Project/maul-audio/issues/424)) ([1fe7843](https://github.com/Rawframe-Project/maul-audio/commit/1fe7843a6ee48fc3477af9c1a969f436a10545af))
-* **voice:** split the real FFT's arrays, choose its stages at run time ([#421](https://github.com/Rawframe-Project/maul-audio/issues/421)) ([134c5ad](https://github.com/Rawframe-Project/maul-audio/commit/134c5adc6fceb1cf93f60fe49c08423c8038702f))
-* **voice:** work out the echo suppressor's gains in float in one loop ([#429](https://github.com/Rawframe-Project/maul-audio/issues/429)) ([1e67f25](https://github.com/Rawframe-Project/maul-audio/commit/1e67f257d1988ec07346dc8e9331239c0d78d9f0))
-* **voice:** work out the noise suppressor's gains in float ([#419](https://github.com/Rawframe-Project/maul-audio/issues/419)) ([3e76713](https://github.com/Rawframe-Project/maul-audio/commit/3e76713047fa2a05d3ed4eb16f82b91ad61bb2b2))
+- **Breaking:** on Core Audio, `maudDeviceInfo.nativeLayout` is the largest layout whose every speaker the device's preferred channel layout names, where it was the layout of the channel count. Who sees it: a Mac host that reads it. BlackHole 16ch reports 7.1 where it reported none; an 8-channel device with no back speakers (BlackHole 8ch) reports 5.1 where it reported 7.1; a 6.0 device reports quad where it reported 5.1. Devices whose labels name their count's layout, or no layout at all, report what they did. A change of the preferred layout is reported as `maud_notifyDeviceFormatChanged` ([#401](https://github.com/Rawframe-Project/maul-audio/pull/401)).
+- **Breaking:** on Windows, `maudCreateStream` refuses an object stream on an output whose spatial sound is off (`spatialObjectCount` 0) with `maud_errorUnsupported`, where it returned `maud_errorPlatform`. A host that checked for `maud_errorPlatform` there checks for `maud_errorUnsupported` ([#404](https://github.com/Rawframe-Project/maul-audio/pull/404)).
+- The voice processors' and the reflections' output moves in its last bits. Nobody hears it, but a program that stores, hashes or compares these outputs across versions sees different samples:
+  - The noise suppressor's gains are worked out in float, within 0.0002 dB of the double ones. Its high-pass adds in another order, and its reported `noiseDbfs` and `speechProbability` move in their last bits too ([#419](https://github.com/Rawframe-Project/maul-audio/pull/419), [#424](https://github.com/Rawframe-Project/maul-audio/pull/424)).
+  - The echo canceller's suppressor gains come from float approximations within 2 ulp, about 130 dB under the output ([#429](https://github.com/Rawframe-Project/maul-audio/pull/429)).
+  - The real FFT behind the noise suppressor, the echo canceller and the rendering of reflections multiplies by exactly 1 and -i where it multiplied by rounded cosines ([#421](https://github.com/Rawframe-Project/maul-audio/pull/421)). Its tables now come from the library's own portable math in place of the C library, as do the spectrum analyzer's logarithmic band edges, so both are the same bits on every platform ([#436](https://github.com/Rawframe-Project/maul-audio/pull/436)).
+
+  The golden renders still pass, and bakes do not change. The noise suppressor's output is promised the same bits on one platform and build, not across platforms, since its window, high-pass and floor still come from the C library.
+- Faster, measured per 10 ms of 48 kHz audio on one core of a desktop CPU:
+  - With the same output bits on every CPU, on CPUs with AVX2:
+    - the binaural effect and the binaural decoder are 1.4 to 1.7 times as fast ([#427](https://github.com/Rawframe-Project/maul-audio/pull/427));
+    - a source into the ambisonic bed is 4 times as fast and the speaker panner 2.2 times ([#426](https://github.com/Rawframe-Project/maul-audio/pull/426));
+    - the reverb is 1.9 times as fast ([#428](https://github.com/Rawframe-Project/maul-audio/pull/428));
+    - on CPUs that also run AVX-512F, the binaural effect and the binaural decoder are another 1.4 to 1.5 times as fast, and a binaural source whose gain holds from one call to the next skips its gain ramp ([#439](https://github.com/Rawframe-Project/maul-audio/pull/439)).
+  - The noise suppressor is about 3.5 times as fast at 48 kHz mono, and the echo canceller about 1.3 times ([#419](https://github.com/Rawframe-Project/maul-audio/pull/419), [#421](https://github.com/Rawframe-Project/maul-audio/pull/421), [#424](https://github.com/Rawframe-Project/maul-audio/pull/424), [#429](https://github.com/Rawframe-Project/maul-audio/pull/429)).
+
+### Fixed
+
+- `sample_devices` times its run and its reports by the host clock, and each capture line gives the frames, the interval and the rate over it. On Windows a "second" lasted about 1.24 s, so its capture line read 24% fast. A stream whose latency is negative (a WASAPI loopback) no longer prints its latency every 50 ms ([#407](https://github.com/Rawframe-Project/maul-audio/pull/407)).
+- Through PipeWire's PulseAudio server (in a Flatpak sandbox, say), the PulseAudio backend's output clock placed each frame about the stream's target length before it was heard: about 30 ms at a 10 ms period, and more at longer periods. That server reads frames that far ahead of its graph and leaves them out of the latency it reports. The backend now adds the target length on that server alone, and a loopback stream takes the server's latency as it is, negative included. Who sees it: a host that lines a PulseAudio output's clock up with a capture, for an echo canceller's delay or for picture sync. A real PulseAudio server is unchanged. Through PipeWire's server, each direction's clock may still be up to one graph quantum off (5.3 ms at a 10 ms period), since the protocol does not state it ([#440](https://github.com/Rawframe-Project/maul-audio/pull/440)).
 
 ## [0.7.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.6.0...v0.7.0) (2026-11-28)
 
