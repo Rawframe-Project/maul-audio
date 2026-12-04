@@ -242,6 +242,9 @@ static void ApplyServer(maudPulse* pulse, const pa_server_info* info)
         }
         target[length] = '\0';
     }
+    // PipeWire's server calls itself "PulseAudio (on PipeWire 1.0.5)".
+    pulse->onPipewire =
+        info->server_name != nullptr && strstr(info->server_name, "PipeWire") != nullptr;
     ResolveDefaults(pulse);
 }
 

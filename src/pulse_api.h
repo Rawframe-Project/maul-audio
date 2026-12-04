@@ -69,6 +69,7 @@ typedef struct maudPulseApi
     int (*streamPeek)(pa_stream* stream, const void** data, size_t* bytes);
     int (*streamDrop)(pa_stream* stream);
     int (*streamGetLatency)(pa_stream* stream, pa_usec_t* latency, int* negative);
+    const pa_buffer_attr* (*streamGetBufferAttr)(pa_stream* stream);
     int (*streamCancelWrite)(pa_stream* stream);
     pa_operation* (*streamCork)(pa_stream* stream, int cork, pa_stream_success_cb_t callback,
                                 void* user);
