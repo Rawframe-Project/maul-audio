@@ -5,6 +5,42 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every file format.
 
+## [0.8.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.7.0...v0.8.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **wasapi:** on Windows, maudCreateStream refuses an object stream on an output whose spatial sound is off (spatialObjectCount 0) with maud_errorUnsupported, where it returned maud_errorPlatform.
+* **coreaudio:** on Core Audio, maudDeviceInfo.nativeLayout is the largest layout whose every speaker the device's preferred channel layout names, where it was the layout of the channel count: a device of 16 channels labeled from Left (BlackHole 16ch) reports 7.1 where it reported none, and one of 8 channels with no back speakers reports 5.1 where it reported 7.1. A change of the preferred layout is reported as maud_notifyDeviceFormatChanged.
+
+### Added
+
+* a pitch shifter that keeps duration and the stereo image ([#437](https://github.com/Rawframe-Project/maul-audio/issues/437)) ([d84671f](https://github.com/Rawframe-Project/maul-audio/commit/d84671ff06749f202a4961ace3bab22797f1d081))
+* a spectrum analyzer of a signal's power in chosen bands ([#435](https://github.com/Rawframe-Project/maul-audio/issues/435)) ([e4369c9](https://github.com/Rawframe-Project/maul-audio/commit/e4369c929c17360cb95e8381807dedc6d1d2a298))
+* an offline analysis of loudness, onsets and beats ([#436](https://github.com/Rawframe-Project/maul-audio/issues/436)) ([b6064da](https://github.com/Rawframe-Project/maul-audio/commit/b6064da61f535fb14f3f8a132ed8c8abb9983245))
+* **offline:** script a device that refuses streams ([#405](https://github.com/Rawframe-Project/maul-audio/issues/405)) ([2732454](https://github.com/Rawframe-Project/maul-audio/commit/273245432b8f9eeb2e1389d03b00c06b71fa15b8)), closes [#403](https://github.com/Rawframe-Project/maul-audio/issues/403)
+
+
+### Fixed
+
+* **bench:** time the benchmarks with a monotonic clock ([#423](https://github.com/Rawframe-Project/maul-audio/issues/423)) ([d6ba5ec](https://github.com/Rawframe-Project/maul-audio/commit/d6ba5ec349c5b9e41059352eaf11cc8757012515))
+* **coreaudio:** take a device's native layout from its channel labels ([#401](https://github.com/Rawframe-Project/maul-audio/issues/401)) ([369de15](https://github.com/Rawframe-Project/maul-audio/commit/369de15fdcd0806fccf3393dbe345ac5354c3855)), closes [#393](https://github.com/Rawframe-Project/maul-audio/issues/393)
+* **pulse:** count the target length PipeWire's server reads ahead ([#440](https://github.com/Rawframe-Project/maul-audio/issues/440)) ([534aa48](https://github.com/Rawframe-Project/maul-audio/commit/534aa483dede9a6c12d00fe1cf44a18b67dfc7c4))
+* time sample_devices's reports by the host clock ([#407](https://github.com/Rawframe-Project/maul-audio/issues/407)) ([304c06e](https://github.com/Rawframe-Project/maul-audio/commit/304c06eac14a0243019d62dba03f0e4096ede223)), closes [#397](https://github.com/Rawframe-Project/maul-audio/issues/397)
+* **wasapi:** refuse objects with spatial sound off as unsupported ([#404](https://github.com/Rawframe-Project/maul-audio/issues/404)) ([b99efbe](https://github.com/Rawframe-Project/maul-audio/commit/b99efbe180a4b2ae8c09efb9704cdb82fafeac10)), closes [#395](https://github.com/Rawframe-Project/maul-audio/issues/395)
+
+
+### Changed
+
+* **ambisonics:** mix a source into many outputs as one vector pass ([#426](https://github.com/Rawframe-Project/maul-audio/issues/426)) ([2295856](https://github.com/Rawframe-Project/maul-audio/commit/22958568eaa805288fc9aff19067988a31521608))
+* **binaural:** run the FIR as vector kernels chosen at run time ([#427](https://github.com/Rawframe-Project/maul-audio/issues/427)) ([39778a4](https://github.com/Rawframe-Project/maul-audio/commit/39778a4a70a919ea674786b068f66dee83812d4d))
+* **binaural:** run the FIR sixteen lanes wide where AVX-512 runs ([#439](https://github.com/Rawframe-Project/maul-audio/issues/439)) ([fc9a2c7](https://github.com/Rawframe-Project/maul-audio/commit/fc9a2c771e44226fdf4a765834e21296f52e6b1d))
+* **reverb:** run the network's sample loop as vector kernels ([#428](https://github.com/Rawframe-Project/maul-audio/issues/428)) ([d4aa82a](https://github.com/Rawframe-Project/maul-audio/commit/d4aa82a69b6966a7d695ee70260e72d5024f7a7c))
+* **voice:** shorten the noise suppressor's dependency chains ([#424](https://github.com/Rawframe-Project/maul-audio/issues/424)) ([1fe7843](https://github.com/Rawframe-Project/maul-audio/commit/1fe7843a6ee48fc3477af9c1a969f436a10545af))
+* **voice:** split the real FFT's arrays, choose its stages at run time ([#421](https://github.com/Rawframe-Project/maul-audio/issues/421)) ([134c5ad](https://github.com/Rawframe-Project/maul-audio/commit/134c5adc6fceb1cf93f60fe49c08423c8038702f))
+* **voice:** work out the echo suppressor's gains in float in one loop ([#429](https://github.com/Rawframe-Project/maul-audio/issues/429)) ([1e67f25](https://github.com/Rawframe-Project/maul-audio/commit/1e67f257d1988ec07346dc8e9331239c0d78d9f0))
+* **voice:** work out the noise suppressor's gains in float ([#419](https://github.com/Rawframe-Project/maul-audio/issues/419)) ([3e76713](https://github.com/Rawframe-Project/maul-audio/commit/3e76713047fa2a05d3ed4eb16f82b91ad61bb2b2))
+
 ## [0.7.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.6.0...v0.7.0) (2026-11-28)
 
 0.7.0 renames the counters and widens the enumerations to the Maul family's rules, refuses buffers that overlap where the result was wrong audio, and changes the echo canceller's output. A stream's channels on Core Audio now follow the device's speaker labels. Rebuild against it: the API and the ABI change.
