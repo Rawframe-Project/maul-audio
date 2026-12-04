@@ -143,7 +143,7 @@ static void TestSolve(void)
     printf("band error at 48 kHz: solved %.3f dB, gains set directly %.3f dB\n", solved, direct);
     CHECK(solved < 0.2, "the solve meets band targets");
     CHECK(direct > 1.0, "where gains set directly do not");
-    const float rates[] = {8000.0f,  11025.0f, 16000.0f,  22050.0f,  25141.0f, 25142.0f,
+    const float rates[] = {8000.0f,  11025.0f, 16000.0f, 22050.0f,  25141.0f, 25142.0f,
                            32000.0f, 44100.0f, 96000.0f, 192000.0f, 384000.0f};
     for (size_t i = 0; i < sizeof(rates) / sizeof(rates[0]); ++i)
     {

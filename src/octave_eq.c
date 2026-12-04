@@ -104,8 +104,7 @@ static double Median(const double* values, int count)
         }
         sorted[j] = values[i];
     }
-    return count % 2 == 1 ? sorted[count / 2]
-                          : 0.5 * (sorted[count / 2 - 1] + sorted[count / 2]);
+    return count % 2 == 1 ? sorted[count / 2] : 0.5 * (sorted[count / 2 - 1] + sorted[count / 2]);
 }
 
 // The targets at the design points: the centres', and between two
