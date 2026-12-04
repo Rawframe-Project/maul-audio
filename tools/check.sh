@@ -355,7 +355,7 @@ done
 [ "$tier" = full ] || exit 0
 
 for name in linux-clang-20-tsan linux-shared linux-device-only linux-spatial-only linux-private-backend \
-    linux-clang-20; do
+    web-wasi linux-clang-20; do
     preset "$name"
 done
 

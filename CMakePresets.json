@@ -100,6 +100,18 @@
       }
     },
     {
+      "name": "web-wasi",
+      "displayName": "Clang 20 for wasm32-wasi without Emscripten, the Spatial part alone, the suites under Node's WASI",
+      "inherits": "linux",
+      "toolchainFile": "${sourceDir}/cmake/wasm32-wasi.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER": "clang-20",
+        "CMAKE_CXX_COMPILER": "clang++-20",
+        "MAUL_AUDIO_DEVICE": "OFF"
+      }
+    },
+    {
       "name": "web-emscripten",
       "displayName": "Emscripten, the suites under Node and the pages in headless Chrome",
       "inherits": "linux",
@@ -171,6 +183,7 @@
     { "name": "linux-device-only", "configurePreset": "linux-device-only" },
     { "name": "linux-spatial-only", "configurePreset": "linux-spatial-only" },
     { "name": "linux-private-backend", "configurePreset": "linux-private-backend" },
+    { "name": "web-wasi", "configurePreset": "web-wasi" },
     { "name": "web-emscripten", "configurePreset": "web-emscripten" },
     { "name": "android-emulator", "configurePreset": "android-emulator" },
     { "name": "macos-clang", "configurePreset": "macos-clang" },
@@ -219,6 +232,7 @@
       "configurePreset": "linux-private-backend",
       "filter": { "include": { "name": "^(private_backend|context)$" } }
     },
+    { "name": "web-wasi", "inherits": "default", "configurePreset": "web-wasi" },
     {
       "name": "web-emscripten",
       "inherits": "base",

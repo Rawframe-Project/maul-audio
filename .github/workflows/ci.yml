@@ -169,6 +169,9 @@ jobs:
           - { preset: linux-device-only }
           - { preset: linux-spatial-only }
           - { preset: linux-private-backend }
+          # The Spatial part for wasm32-wasi without Emscripten, as the
+          # engine's web build links it, the suites under Node's WASI.
+          - { preset: web-wasi }
           - { preset: macos-clang, runner: macos-15, setup: tools/ci_blackhole.sh }
           - { preset: windows-clang-cl, runner: windows-2025 }
     uses: Rawframe-Project/.github/.github/workflows/cpp.yml@8f86444f02aab5151e287789a1e10c22bf65532b # v0.0.67

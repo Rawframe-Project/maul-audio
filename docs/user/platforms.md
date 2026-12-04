@@ -48,6 +48,8 @@ Build with Emscripten. Each stream plays through an AudioWorklet; the library re
 
 The microphone needs the page served from `https` or `localhost`. Until the user allows it, capture streams wait with `maud_suspendPermission`.
 
+Without Emscripten, the Spatial part builds alone for wasm32-wasi (Clang and wasi-libc, no threads): configure with `cmake/wasm32-wasi.cmake` as the toolchain file and `MAUL_AUDIO_DEVICE=OFF`. The Device part needs Emscripten on the web.
+
 ## When there is no sound
 
 - **Creation fails with `maud_errorUnsupported`.** No backend answered: on Linux no sound server is running and libasound is missing, or the build left the platform's backend out.

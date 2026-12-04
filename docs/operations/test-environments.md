@@ -66,3 +66,9 @@ mkdir -p out/browser && cp test/web/package*.json out/browser/ && npm ci --prefi
 cmake --preset web-emscripten && cmake --build --preset web-emscripten
 MAUD_PUPPETEER=$PWD/out/browser/node_modules/puppeteer ctest --preset web-emscripten
 ```
+
+The Spatial part also builds without Emscripten, for wasm32-wasi with Clang and wasi-libc and no threads, as a program built with a plain WebAssembly toolchain links it ([cmake/wasm32-wasi.cmake](../../cmake/wasm32-wasi.cmake), `MAUL_AUDIO_DEVICE=OFF`; the Device part's web backend is written for Emscripten). The `web-wasi` preset runs its suites under Node's WASI ([test/wasi_run.mjs](../../test/wasi_run.mjs)), which opens the host's file system to them, so the suites that read the shipped HRTF set and the golden bake run too. The suites that need a second thread are left out, as in Emscripten builds. It runs on Linux, and in CI as a cell of the `build` job.
+
+```sh
+cmake --preset web-wasi && cmake --build --preset web-wasi && ctest --preset web-wasi
+```

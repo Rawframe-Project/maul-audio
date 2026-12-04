@@ -240,6 +240,14 @@ if(MAUL_AUDIO_AVX2_FLAGS AND MAUL_AUDIO_SPATIAL)
     set_source_files_properties(src/fir_kernel_avx512.c PROPERTIES
         COMPILE_OPTIONS "${MAUL_AUDIO_AVX512_FLAGS}")
 endif()
+# WebAssembly builds, Emscripten's and wasm32-wasi's (cmake/wasm32-wasi.cmake),
+# have no threads, and a trap ends the module.
+if(EMSCRIPTEN OR CMAKE_SYSTEM_NAME STREQUAL "WASI")
+    set(MAUL_AUDIO_WASM ON)
+else()
+    set(MAUL_AUDIO_WASM OFF)
+endif()
+
 # With Emscripten's defaults a failed allocation aborts the module before
 # the library sees it. Every program that links the library through CMake,
 # in this tree or through the installed package, links so that malloc may
@@ -409,12 +417,12 @@ if(MAUL_AUDIO_BUILD_TESTS)
         maul_audio_test_data(spatial_silence)
         maul_add_test(effect_refusals)
         maul_add_test(transmission)
-        # The two sides on two threads; Emscripten builds have none.
-        if(NOT EMSCRIPTEN)
+        # The two sides on two threads; WebAssembly builds have none.
+        if(NOT MAUL_AUDIO_WASM)
             maul_add_test(spatializer_threads POSIX)
         endif()
         # The host's float modes, the tasks on threads where there are any.
-        if(EMSCRIPTEN)
+        if(MAUL_AUDIO_WASM)
             maul_add_test(float_env)
         else()
             maul_add_test(float_env THREADS)
@@ -557,8 +565,8 @@ if(MAUL_AUDIO_BUILD_TESTS AND MAUL_AUDIO_DEVICE)
         maul_add_test(retry WHITEBOX)
     endif()
     # The stamp races a writer thread, and render_busy renders from a
-    # second one; Emscripten builds have none.
-    if(NOT EMSCRIPTEN)
+    # second one; WebAssembly builds have none.
+    if(NOT MAUL_AUDIO_WASM)
         maul_add_test(stamp WHITEBOX POSIX)
         maul_add_test(render_busy POSIX)
     endif()
@@ -840,7 +848,7 @@ if(MAUL_AUDIO_BUILD_TESTS AND MAUL_AUDIO_DEVICE)
     endif()
     # The audio-thread trap exists only where invariants are checked. In
     # WebAssembly a trap ends the module, with no signal to catch.
-    if(CMAKE_BUILD_TYPE STREQUAL "Debug" AND NOT MAUL_AUDIO_BUILD_SHARED AND NOT EMSCRIPTEN)
+    if(CMAKE_BUILD_TYPE STREQUAL "Debug" AND NOT MAUL_AUDIO_BUILD_SHARED AND NOT MAUL_AUDIO_WASM)
         maul_add_test(trap WHITEBOX POSIX)
     endif()
 endif()
