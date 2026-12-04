@@ -4,8 +4,9 @@
 // The FIR's kernels (whitebox): 1, 7 and 128 taps over every frame count
 // from 1 to 200 (each block width's tail included), 480 and 1,000, added
 // onto outputs that start nonzero. maudFirAdd, by the kernels this CPU
-// chose, and the baseline's kernel both give the scalar loop's bits
-// (each output adding its taps in order), so they agree bit for bit.
+// chose, the baseline's kernel and, where AVX-512 was chosen, the AVX2
+// kernel all give the scalar loop's bits (each output adding its taps in
+// order), so they agree bit for bit.
 
 #include "binaural_dsp.h"
 #include "fir_kernel.h"
@@ -25,6 +26,7 @@ static float s_h[MOST_TAPS];
 static float s_expected[MOST];
 static float s_chosen[MOST];
 static float s_baseline[MOST];
+static float s_avx2[MOST];
 
 static uint32_t s_seed = 3;
 
@@ -51,6 +53,7 @@ static bool Same(uint32_t taps, uint32_t frames)
         s_expected[n] = start;
         s_chosen[n] = start;
         s_baseline[n] = start;
+        s_avx2[n] = start;
     }
     for (uint32_t n = 0; n < frames; ++n)
     {
@@ -62,12 +65,31 @@ static bool Same(uint32_t taps, uint32_t frames)
     maudFirAdd(x, s_h, taps, s_chosen, frames);
     maudFirAddBaseline(x, s_h, taps, s_baseline, frames);
     size_t bytes = frames * sizeof(float);
-    return memcmp(s_chosen, s_expected, bytes) == 0 && memcmp(s_baseline, s_expected, bytes) == 0;
+    bool avx2 = true;
+#if defined(MAUD_HAS_AVX2)
+    if (maudCpuHasAvx2())
+    {
+        maudFirAddAvx2(x, s_h, taps, s_avx2, frames);
+        avx2 = memcmp(s_avx2, s_expected, bytes) == 0;
+    }
+#endif
+    return memcmp(s_chosen, s_expected, bytes) == 0 && memcmp(s_baseline, s_expected, bytes) == 0 &&
+           avx2;
 }
 
 int main(void)
 {
-    CheckAvx2Chosen(maudFirAddBackend());
+    const char* backend = maudFirAddBackend();
+    if (maudCpuRunsAvx512())
+    {
+        printf("kernels chosen: %s\n", backend);
+        CHECK(strcmp(backend, "avx512") == 0,
+              "the AVX-512 kernels chosen on a machine that runs AVX-512");
+    }
+    else
+    {
+        CheckAvx2Chosen(backend);
+    }
     const uint32_t taps[] = {1, 7, MOST_TAPS};
     for (uint32_t t = 0; t < sizeof(taps) / sizeof(taps[0]); ++t)
     {

@@ -18,6 +18,12 @@ void maudFirAddBaseline(const float* restrict x, const float* restrict h, uint32
 // a load or two.
 static maudFirKernel* Kernel(void)
 {
+#if defined(MAUD_HAS_AVX512)
+    if (maudCpuHasAvx512())
+    {
+        return maudFirAddAvx512;
+    }
+#endif
 #if defined(MAUD_HAS_AVX2)
     if (maudCpuHasAvx2())
     {
@@ -35,7 +41,14 @@ void maudFirAdd(const float* restrict x, const float* restrict h, uint32_t taps,
 
 const char* maudFirAddBackend(void)
 {
-    return Kernel() == maudFirAddBaseline ? "baseline" : "avx2";
+    maudFirKernel* kernel = Kernel();
+#if defined(MAUD_HAS_AVX512)
+    if (kernel == maudFirAddAvx512)
+    {
+        return "avx512";
+    }
+#endif
+    return kernel == maudFirAddBaseline ? "baseline" : "avx2";
 }
 
 void maudFir(const float* restrict x, const float* restrict h, uint32_t taps, float* restrict out,

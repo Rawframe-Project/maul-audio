@@ -405,6 +405,44 @@ static void Silence(float* const* channels, uint32_t count, uint32_t frames)
     }
 }
 
+// Moves the frames' gain from from to to across the call. A held gain
+// other than zero is what the ramp gives every frame, and 1 leaves the
+// frames as they are; a held 0 keeps the ramp, which keeps the sign of
+// its zeros.
+static void ApplyGain(float* const out[2], float from, float to, uint32_t frames)
+{
+    if (from == to && from != 0.0f)
+    {
+        for (uint32_t ear = 0; ear < 2 && from != 1.0f; ++ear)
+        {
+            for (uint32_t n = 0; n < frames; ++n)
+            {
+                out[ear][n] *= from;
+            }
+        }
+        return;
+    }
+    float step = (to - from) / (float)frames;
+    float low = from < to ? from : to;
+    float high = from < to ? to : from;
+    for (uint32_t ear = 0; ear < 2; ++ear)
+    {
+        if (!isfinite(to - from))
+        {
+            for (uint32_t n = 0; n < frames; ++n)
+            {
+                out[ear][n] *= maudWideRampGain(from, to, n, frames);
+            }
+            continue;
+        }
+        for (uint32_t n = 0; n < frames; ++n)
+        {
+            // frames is at most MAUD_MAX_BINAURAL_FRAMES.
+            out[ear][n] *= maudRampGain(from, step, low, high, n, true);
+        }
+    }
+}
+
 static maudResult Run(maudBinaural* effect, const maudBinauralParams* params, const float* in,
                       float* const out[2], uint32_t frames)
 {
@@ -433,26 +471,7 @@ static maudResult Run(maudBinaural* effect, const maudBinauralParams* params, co
     float* x = effect->history + effect->reach;
     memcpy(x, in, (size_t)frames * sizeof(float));
     Render(effect, x, out, frames);
-    float from = effect->gain;
-    float step = frames > 0 ? (params->gain - from) / (float)frames : 0.0f;
-    float low = from < params->gain ? from : params->gain;
-    float high = from < params->gain ? params->gain : from;
-    for (uint32_t ear = 0; ear < 2; ++ear)
-    {
-        if (!isfinite(params->gain - from))
-        {
-            for (uint32_t n = 0; n < frames; ++n)
-            {
-                out[ear][n] *= maudWideRampGain(from, params->gain, n, frames);
-            }
-            continue;
-        }
-        for (uint32_t n = 0; n < frames; ++n)
-        {
-            // frames is at most MAUD_MAX_BINAURAL_FRAMES.
-            out[ear][n] *= maudRampGain(from, step, low, high, n, true);
-        }
-    }
+    ApplyGain(out, effect->gain, params->gain, frames);
     effect->gain = params->gain;
     memmove(effect->history, effect->history + frames, (size_t)effect->reach * sizeof(float));
     for (uint32_t ear = 0; ear < 2; ++ear)

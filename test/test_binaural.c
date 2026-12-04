@@ -10,14 +10,12 @@
 // nothing past a call's last frame; only the direction counts, from
 // subnormal positions to FLT_MAX, and with the near field a position
 // counts as no nearer than 0.1 m and no farther than 10^9 m; the gain
-// ramps; one call or many give the same samples, and the input held in
-// an ear's channel the same as apart; a reset forgets, a
-// sample that is not finite too;
-// a head radius at either end of its bounds is taken; with the near
-// field, a source exactly at an ear renders as one just outside it. On the shipped
-// SADIE II set: a source on the right reaches the right ear first and
-// louder, and the left one the left. Bad calls write nothing, and
-// processing never allocates.
+// ramps, and a held gain scales every frame by itself exactly; one call or many give the same
+// samples, and the input held in an ear's channel the same as apart; a reset forgets, a sample that
+// is not finite too; a head radius at either end of its bounds is taken; with the near field, a
+// source exactly at an ear renders as one just outside it. On the shipped SADIE II set: a source on
+// the right reaches the right ear first and louder, and the left one the left. Bad calls write
+// nothing, and processing never allocates.
 
 // fopen reads the shipped set; the C runtime's warning that it is unsafe
 // is about the Annex K alternative, which the family does not use.
@@ -787,6 +785,41 @@ static void TestGain(const maudHrtf* hrtf)
     maudDestroyBinaural(steady);
 }
 
+// A gain held across calls scales every frame by itself exactly, from
+// the first call on: 0.5 gives half of 1's frames bit for bit, and a
+// held -3 three times their negation.
+static void TestHeldGain(const maudHrtf* hrtf)
+{
+    Noise(s_in, 512, 9);
+    const float gains[2] = {0.5f, -3.0f};
+    for (int g = 0; g < 2; ++g)
+    {
+        maudBinaural* unit = Create(hrtf, 256);
+        maudBinaural* held = Create(hrtf, 256);
+        maudBinauralParams params = At(0.3f, 0.1f, -1.0f);
+        maudBinauralParams scaled = params;
+        scaled.gain = gains[g];
+        bool exact = unit != nullptr && held != nullptr;
+        for (int call = 0; call < 2 && exact; ++call)
+        {
+            CHECK(Process(unit, params, s_in + 256 * call, s_left, s_right, 256) == maud_success &&
+                      Process(held, scaled, s_in + 256 * call, s_left2, s_right2, 256) ==
+                          maud_success,
+                  "process");
+            for (int n = 0; n < 256; ++n)
+            {
+                float left = s_left[n] * gains[g];
+                float right = s_right[n] * gains[g];
+                exact = exact && memcmp(&left, &s_left2[n], sizeof(float)) == 0 &&
+                        memcmp(&right, &s_right2[n], sizeof(float)) == 0;
+            }
+        }
+        CHECK(exact, "a held gain scales every frame by itself");
+        maudDestroyBinaural(unit);
+        maudDestroyBinaural(held);
+    }
+}
+
 // The gain moving between two finite gains of opposite sign near the
 // float range, whose change does not fit a float: every frame's gain
 // still lies on the ramp.
@@ -1240,6 +1273,7 @@ int main(void)
         TestKernels();
         TestBlocks(hrtf);
         TestGain(hrtf);
+        TestHeldGain(hrtf);
         TestWideGain(hrtf);
         TestGainToTheTop(hrtf);
         TestInPlace(hrtf);

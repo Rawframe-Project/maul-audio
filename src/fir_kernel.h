@@ -4,9 +4,11 @@
 // The direct-form FIR's loop (binaural_dsp.h's maudFirAdd), written once
 // against simd.h and built per backend: by binaural_dsp.c for the
 // build's baseline and by fir_kernel_avx2.c with AVX2, chosen at run
-// time (cpu_avx2.h). A block of outputs is held in registers while every
-// tap passes over it, so a tap does not load and store the outputs
-// again: 64 outputs in eight 8-lane sums where wide, then 32 in four;
+// time (cpu_avx2.h); fir_kernel_avx512.c runs wider blocks with
+// AVX-512F (cpu_avx512.h) and these loops for its tail. A block of
+// outputs is held in registers while every tap passes over it, so a tap
+// does not load and store the outputs again: 64 outputs in eight 8-lane
+// sums where wide, then 32 in four;
 // 32 in eight 4-lane sums otherwise; then one at a time. However many
 // lanes, each output adds its taps in order from its start value with
 // no fused multiply-add, so every backend gives the scalar loop's bits.
@@ -15,6 +17,7 @@
 #define MAUL_AUDIO_SRC_FIR_KERNEL_H
 
 #include "cpu_avx2.h"
+#include "cpu_avx512.h"
 #include "simd.h"
 
 #include <stdbool.h>
@@ -27,6 +30,9 @@ typedef void maudFirKernel(const float* restrict x, const float* restrict h, uin
 extern maudFirKernel maudFirAddBaseline;
 #if defined(MAUD_HAS_AVX2)
 extern maudFirKernel maudFirAddAvx2;
+#endif
+#if defined(MAUD_HAS_AVX512)
+extern maudFirKernel maudFirAddAvx512;
 #endif
 
 // 8 times 8 outputs from out, each tap in turn.

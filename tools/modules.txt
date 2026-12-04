@@ -47,6 +47,7 @@ coreaudio_listen: coreaudio_core coreaudio_form
 coreaudio_stream: apple_objects clock context context_core coreaudio_core coreaudio_hog coreaudio_labels coreaudio_layout device follow period retry thread voice xrun
 cpu:
 cpu_avx2:
+cpu_avx512: cpu_avx2
 crc32:
 device: context context_core follow notify utf8
 direct_effect: air_absorption allocator band_eq exact_scale ramp
@@ -58,8 +59,9 @@ echo_suppressor: allocator flush real_fft voice_dsp
 exact_scale:
 fft:
 file_fields:
-fir_kernel: cpu_avx2 simd
+fir_kernel: cpu_avx2 cpu_avx512 simd
 fir_kernel_avx2: fir_kernel
+fir_kernel_avx512: cpu_avx512 fir_kernel
 flush:
 focus: backend context context_core notify
 follow: backend context context_core notify retry

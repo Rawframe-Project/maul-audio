@@ -100,6 +100,7 @@ set(MAUL_AUDIO_BASE_SOURCES
     src/buffer.c
     src/cpu.c
     src/cpu_avx2.c
+    src/cpu_avx512.c
     src/crc32.c
     src/fft.c
     src/file_fields.c
@@ -148,6 +149,7 @@ set(MAUL_AUDIO_SPATIAL_SOURCES
     src/binaural_decoder.c
     src/binaural_dsp.c
     src/fir_kernel_avx2.c
+    src/fir_kernel_avx512.c
     src/direct_effect.c
     src/direct_step.c
     src/host_tasks.c
@@ -220,6 +222,22 @@ if(MAUL_AUDIO_AVX2_FLAGS)
     target_compile_definitions(maul-audio PRIVATE MAUD_AVX2=1)
     set_source_files_properties(${MAUL_AUDIO_AVX2_SOURCES} PROPERTIES
         COMPILE_OPTIONS "${MAUL_AUDIO_AVX2_FLAGS}")
+endif()
+# The AVX-512 kernels (cpu_avx512.h), where the AVX2 ones are built:
+# their files get AVX-512F's flags, which include AVX2's, and
+# MAUD_AVX512 tells the library they exist.
+set(MAUL_AUDIO_AVX512_FLAGS "")
+if(MAUL_AUDIO_AVX2_FLAGS AND MAUL_AUDIO_SPATIAL)
+    if(APPLE AND CMAKE_OSX_ARCHITECTURES)
+        set(MAUL_AUDIO_AVX512_FLAGS ${MAUL_AUDIO_AVX2_FLAGS} -Xarch_x86_64 -mavx512f)
+    elseif(MSVC)
+        set(MAUL_AUDIO_AVX512_FLAGS /arch:AVX512)
+    else()
+        set(MAUL_AUDIO_AVX512_FLAGS ${MAUL_AUDIO_AVX2_FLAGS} -mavx512f)
+    endif()
+    target_compile_definitions(maul-audio PRIVATE MAUD_AVX512=1)
+    set_source_files_properties(src/fir_kernel_avx512.c PROPERTIES
+        COMPILE_OPTIONS "${MAUL_AUDIO_AVX512_FLAGS}")
 endif()
 # With Emscripten's defaults a failed allocation aborts the module before
 # the library sees it. Every program that links the library through CMake,
