@@ -88,17 +88,24 @@ if(MAUL_AUDIO_BUILD_SHARED)
 else()
     set(MAUL_LIBRARY_KIND STATIC)
 endif()
-# What both parts use: results, allocators, buffers, channel layouts, and the
-# spectrum analyzer, which needs only the real FFT.
+# What both parts use: results, allocators, buffers, channel layouts, the
+# portable functions, the file formats' fields, and the analyzers, which
+# need only those and the real FFT.
 set(MAUL_AUDIO_BASE_SOURCES
     src/allocator.c
+    src/analysis.c
+    src/analysis_file.c
+    src/analysis_rhythm.c
     src/base.c
     src/buffer.c
     src/cpu.c
     src/cpu_avx2.c
+    src/crc32.c
     src/fft.c
+    src/file_fields.c
     src/fpenv.c
     src/layout.c
+    src/portable_math.c
     src/real_fft.c
     src/real_fft_kernel.c
     src/real_fft_kernel_avx2.c
@@ -141,10 +148,8 @@ set(MAUL_AUDIO_SPATIAL_SOURCES
     src/binaural_decoder.c
     src/binaural_dsp.c
     src/fir_kernel_avx2.c
-    src/crc32.c
     src/direct_effect.c
     src/direct_step.c
-    src/file_fields.c
     src/host_tasks.c
     src/hrtf.c
     src/hrtf_file.c
@@ -162,7 +167,6 @@ set(MAUL_AUDIO_SPATIAL_SOURCES
     src/path_refine.c
     src/path_search.c
     src/pathing.c
-    src/portable_math.c
     src/probe_bake.c
     src/probe_graph.c
     src/probe_sets.c
@@ -369,6 +373,9 @@ if(MAUL_AUDIO_BUILD_TESTS)
     maul_add_test(buffer)
     maul_add_test(layout WHITEBOX)
     maul_add_test(spectrum)
+    maul_add_test(analysis)
+    maul_audio_test_data(analysis)
+    maul_add_test(portable_math WHITEBOX)
     if(MAUL_AUDIO_SPATIAL)
         maul_add_test(ambisonics)
         maul_add_test(direct_effect)
@@ -406,7 +413,6 @@ if(MAUL_AUDIO_BUILD_TESTS)
         maul_add_test(path_refine WHITEBOX)
         maul_add_test(path_search WHITEBOX)
         maul_add_test(bake_file WHITEBOX)
-        maul_add_test(portable_math WHITEBOX)
         maul_add_test(probe_graph WHITEBOX)
         maul_add_test(real_fft WHITEBOX)
         maul_add_test(reflection_response WHITEBOX)
@@ -985,8 +991,9 @@ endif()
 # spatializer's calls and, in the Device part, the voice processors'
 # defs and frames. The loaders' corpora are in
 # test/corpus/fuzz_<area>/; the shipped HRTF file in data/hrtf/, behind a
-# 0x01 byte, seeds fuzz_hrtf too, and the shipped bakes in data/bake/,
-# behind a 0x03 byte (fields of order 1), fuzz_bake.
+# 0x01 byte, seeds fuzz_hrtf too, the shipped bakes in data/bake/,
+# behind a 0x03 byte (fields of order 1), fuzz_bake, and the stored
+# analysis in data/analysis/, behind a 0x00 byte, fuzz_analysis.
 # tools/fuzz_scene_seeds.py builds fuzz_scene's seeds; fuzz_spatializer
 # and fuzz_voice start from none.
 if(MAUL_AUDIO_FUZZ)
@@ -997,7 +1004,7 @@ if(MAUL_AUDIO_FUZZ)
     target_compile_options(maul-audio PRIVATE -fsanitize=fuzzer-no-link,address,undefined
                            -fno-sanitize-recover=all)
     target_link_options(maul-audio PUBLIC -fsanitize=address,undefined)
-    set(areas)
+    set(areas analysis)
     if(MAUL_AUDIO_SPATIAL)
         list(APPEND areas hrtf bake scene spatializer)
     endif()
@@ -1026,7 +1033,7 @@ endif()
 
 if(MAUL_AUDIO_INSTALL)
     # The public headers of the parts configured.
-    set(MAUL_PUBLIC_HEADERS base.h buffer.h layout.h spectrum.h)
+    set(MAUL_PUBLIC_HEADERS analysis.h base.h buffer.h layout.h spectrum.h)
     if(MAUL_AUDIO_DEVICE)
         list(APPEND MAUL_PUBLIC_HEADERS context.h device.h focus.h notification.h objects.h
              offline.h stream.h voice.h)

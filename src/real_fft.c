@@ -15,9 +15,8 @@
 #include "real_fft.h"
 
 #include "allocator.h"
+#include "portable_math.h"
 #include "real_fft_kernel.h"
-
-#include <math.h>
 
 #define PI_D 3.14159265358979323846
 
@@ -74,16 +73,20 @@ void maudInitRealFft(maudRealFft* fft, uint32_t size, void* memory)
     {
         for (uint32_t j = 0; j < half; ++j)
         {
-            double a = -PI_D * (double)j / (double)half;
-            fft->wr[half - 4 + j] = (float)cos(a);
-            fft->wi[half - 4 + j] = (float)sin(a);
+            double sine;
+            double cosine;
+            maudSinCos(-PI_D * (double)j / (double)half, &sine, &cosine);
+            fft->wr[half - 4 + j] = (float)cosine;
+            fft->wi[half - 4 + j] = (float)sine;
         }
     }
     for (uint32_t k = 0; k < m; ++k)
     {
-        double a = -2.0 * PI_D * (double)k / (double)size;
-        fft->split[2 * k] = (float)cos(a);
-        fft->split[2 * k + 1] = (float)sin(a);
+        double sine;
+        double cosine;
+        maudSinCos(-2.0 * PI_D * (double)k / (double)size, &sine, &cosine);
+        fft->split[2 * k] = (float)cosine;
+        fft->split[2 * k + 1] = (float)sine;
     }
     uint32_t bits = 0;
     while ((1u << bits) < m)

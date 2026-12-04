@@ -1,6 +1,6 @@
 # Overview
 
-Maul Audio is two parts that share only a base: the Device part (contexts, devices, streams and the voice processors) and the Spatial part (HRTF sets, effects, the ambisonic bed, the spatializer and scenes). Neither part's code calls the other's; `MAUL_AUDIO_DEVICE=OFF` and `MAUL_AUDIO_SPATIAL=OFF` builds link only if that stays true. The base is results, allocators, buffers, layouts, the FFTs and the spectrum analyzer ([CMakeLists.txt](../../CMakeLists.txt) lists each part's sources). This page is the library's profile within the Maul family and the shape the other pages assume.
+Maul Audio is two parts that share only a base: the Device part (contexts, devices, streams and the voice processors) and the Spatial part (HRTF sets, effects, the ambisonic bed, the spatializer and scenes). Neither part's code calls the other's; `MAUL_AUDIO_DEVICE=OFF` and `MAUL_AUDIO_SPATIAL=OFF` builds link only if that stays true. The base is results, allocators, buffers, layouts, the FFTs, the portable functions, the file formats' fields and the two analyzers ([CMakeLists.txt](../../CMakeLists.txt) lists each part's sources). This page is the library's profile within the Maul family and the shape the other pages assume.
 
 ## Profile
 
@@ -34,7 +34,7 @@ The effects are standalone objects with no shared state: an HRTF set, a binaural
 - [Devices](devices.md) and [Streams](streams.md): the Device part's core.
 - [Backends](backends.md) and [The web](web.md): what each platform does that the code alone does not explain.
 - [Voice processing](voice-processing.md): the four processors.
-- [Analysis](analysis.md): the spectrum analyzer, which is base code.
+- [Analysis](analysis.md): the spectrum and signal analyzers, which are base code.
 - [Spatial rendering](spatial-rendering.md), [Propagation](propagation.md), [File formats](file-formats.md): the Spatial part.
 - [Maul conventions](maul-conventions.md): the family's rules on naming, errors, memory, threads and the ABI.
 

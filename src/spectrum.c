@@ -16,6 +16,7 @@
 
 #include "allocator.h"
 #include "flush.h"
+#include "portable_math.h"
 #include "real_fft.h"
 
 #include <float.h>
@@ -125,7 +126,7 @@ maudResult maudGetSpectrumBandEdges(maudBandSpacing spacing, uint32_t count, flo
         double t = (double)b / count;
         double from = (double)low;
         double to = (double)high;
-        double edge = logarithmic ? from * pow(to / from, t) : from + (to - from) * t;
+        double edge = logarithmic ? from * maudPow(to / from, t) : from + (to - from) * t;
         edges[b] = (float)edge;
     }
     edges[0] = low;
@@ -223,7 +224,7 @@ static void MapBands(maudSpectrumAnalyzer* s, const float* edges, double resolut
 
 static double Keep(float seconds, uint32_t hop, uint32_t rate)
 {
-    return seconds > 0.0f ? exp(-(double)hop / rate / (double)seconds) : 0.0;
+    return seconds > 0.0f ? maudExp(-(double)hop / rate / (double)seconds) : 0.0;
 }
 
 static void Clear(maudSpectrumAnalyzer* s)
@@ -276,7 +277,10 @@ maudResult maudCreateSpectrumAnalyzer(const maudSpectrumAnalyzerDef* def,
     double squares = 0.0;
     for (uint32_t n = 0; n < s->size; ++n)
     {
-        double w = 0.5 - 0.5 * cos(2.0 * PI * n / s->size);
+        double sine;
+        double cosine;
+        maudSinCos(2.0 * PI * n / s->size, &sine, &cosine);
+        double w = 0.5 - 0.5 * cosine;
         s->window[n] = (float)w;
         squares += (double)s->window[n] * (double)s->window[n];
     }
@@ -415,7 +419,7 @@ maudResult maudSpectrumAnalyzer_GetBands(const maudSpectrumAnalyzer* analyzer, f
         }
         if (decibelsOut != nullptr)
         {
-            decibelsOut[b] = power > 0.0 ? (float)(10.0 * log10(power)) : SILENT_DB;
+            decibelsOut[b] = power > 0.0 ? (float)(10.0 * maudLog10(power)) : SILENT_DB;
         }
     }
     return maud_success;

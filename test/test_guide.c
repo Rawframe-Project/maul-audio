@@ -19,6 +19,7 @@
 #include "test_harness.h"
 
 #include "maul-audio/ambisonics.h"
+#include "maul-audio/analysis.h"
 #include "maul-audio/binaural.h"
 #include "maul-audio/context.h"
 #include "maul-audio/device.h"
@@ -324,6 +325,66 @@ static void GuideSpectrum(void)
           "the spectrum snippet reads a 1 kHz sine in its thirds of an octave");
 }
 
+static uint8_t s_stored[65536];
+
+// Saves a two-second click track's analysis into s_stored, returning its
+// size.
+static size_t GuideSaveAnalysis(void)
+{
+    static float s_track[96000 * 2];
+    const float* frames = s_track;
+    uint32_t frameCount = 96000;
+    for (uint32_t i = 0; i < frameCount * 2u; ++i)
+    {
+        s_track[i] = (i / 2u) % 24000u < 480u ? 0.5f : 0.0f;
+    }
+    uint8_t* stored = s_stored;
+    size_t capacity = sizeof s_stored;
+    // clang-format off
+    maudSignalAnalyzerDef def = maudDefaultSignalAnalyzerDef();   // 48 kHz, stereo, up to ten minutes
+    maudSignalAnalyzer* analyzer = NULL;
+    maudResult result = maudCreateSignalAnalyzer(&def, &analyzer);
+    if (result == maud_success)
+    {
+        result = maudSignalAnalyzer_Feed(analyzer, frames, frameCount);   // as often as needed
+    }
+    size_t size = 0;
+    if (result == maud_success)
+    {
+        result = maudSignalAnalyzer_Save(analyzer, stored, capacity, &size);
+    }
+    maudDestroySignalAnalyzer(analyzer);
+    // clang-format on
+    CHECK(result == maud_success && size > 0, "the analysis snippet saves");
+    return size;
+}
+
+static void GuideAnalysis(void)
+{
+    const uint8_t* stored = s_stored;
+    size_t size = GuideSaveAnalysis();
+    // clang-format off
+    maudSignalAnalysisDef def = maudDefaultSignalAnalysisDef();
+    def.bytes = stored;
+    def.byteCount = size;
+    maudSignalAnalysis* analysis = NULL;
+    maudSignalAnalysisInfo info = {0};
+    maudResult result = maudLoadSignalAnalysis(&def, &analysis);
+    if (result == maud_success)
+    {
+        result = maudSignalAnalysis_GetInfo(analysis, &info);   // the loudness, the tempo, the counts
+    }
+    uint32_t beats[16];
+    if (result == maud_success && info.beatCount >= 16)
+    {
+        result = maudSignalAnalysis_GetBeats(analysis, 0, 16, beats);   // frames from the start
+    }
+    maudDestroySignalAnalysis(analysis);
+    // clang-format on
+    CHECK(result == maud_success && info.frameCount == 96000 && info.onsetCount >= 3,
+          "the loading snippet reads the analysis");
+}
+
 static unsigned char s_set[900000];
 static float s_mono[480];
 static float s_left[480];
@@ -505,6 +566,7 @@ int main(void)
     GuideNoise();
     GuideEcho();
     GuideSpectrum();
+    GuideAnalysis();
     maudHrtf* hrtf = GuideHrtf();
     if (hrtf != nullptr)
     {

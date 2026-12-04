@@ -29,6 +29,10 @@ copies stored values, or stores an id, a flag or bytes, and computes no floats:
     maudSpatializer_GetMisuse
     maudSpeakerDecoder_GetMatrix
     maudSpectrumAnalyzer_GetBins
+    maudSignalAnalysis_GetBeats
+    maudSignalAnalysis_GetInfo
+    maudSignalAnalysis_GetLoudnessCurve
+    maudSignalAnalysis_GetOnsets
     maudSpatializer_LatchResults
     maudProbeSet_Save
     maudSpatializer_SetPathingProbeSet
@@ -44,6 +48,8 @@ destroys an object or a slot, computing no floats:
     maudDestroyHrtf
     maudDestroyNoiseSuppressor
     maudDestroySpectrumAnalyzer
+    maudDestroySignalAnalysis
+    maudDestroySignalAnalyzer
     maudDestroyProbeSet
     maudDestroyReverb
     maudDestroySceneInstance
@@ -83,6 +89,7 @@ makes, resets or feeds the rendering side, whose output is reproducible on one p
     maudCreateSpectrumAnalyzer
     maudGetSpectrumBandEdges
     maudSpectrumAnalyzer_Reset
+    maudSignalAnalyzer_Reset
     maudCreateReverb
     maudCreateSpeakerDecoder
     maudCreateSpeakerPanner

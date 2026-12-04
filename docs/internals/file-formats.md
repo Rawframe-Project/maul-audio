@@ -1,14 +1,15 @@
 # File formats
 
-The library reads two kinds of file, and writes one. Both are little-endian, start with an eight-byte magic and a version, and seal what follows with a CRC-32 (ISO-HDLC, as zlib computes it). Both loaders treat the bytes as hostile: every count is checked against a limit, every size is computed from the counts and compared, and the checksum verified, before anything is allocated or any value is read; then every value is checked against its range. Both are fuzzed (`test/fuzz_hrtf.c`, `test/fuzz_bake.c`).
+The library reads three kinds of file, and writes two. All are little-endian, start with an eight-byte magic and a version, and seal what follows with a CRC-32 (ISO-HDLC, as zlib computes it). The loaders treat the bytes as hostile: every count is checked against a limit, every size is computed from the counts and compared, and the checksum verified, before anything is allocated or any value is read; then every value is checked against its range. All are fuzzed (`test/fuzz_hrtf.c`, `test/fuzz_bake.c`, `test/fuzz_analysis.c`).
 
-Both are made of tagged fields, so that a later version can add one without breaking an earlier reader's files ([maul-conventions.md](maul-conventions.md#compatibility)). A format's version changes whenever its bytes change, and before 1.0 a reader takes only the current version, refusing another with `maud_errorVersion`.
+All are made of tagged fields, so that a later version can add one without breaking an earlier reader's files ([maul-conventions.md](maul-conventions.md#compatibility)). A format's version changes whenever its bytes change, and before 1.0 a reader takes only the current version, refusing another with `maud_errorVersion`.
 
 ## Contents
 
 - [Tagged fields](#tagged-fields)
 - [HRTF sets (.maudhrtf)](#hrtf-sets-maudhrtf)
 - [Bakes (.maudbake)](#bakes-maudbake)
+- [Signal analyses (.maudanalysis)](#signal-analyses-maudanalysis)
 
 ## Tagged fields
 
@@ -81,3 +82,29 @@ A file loads only if its counts fit the spatializer's limits, and a file with fi
 - `maud_errorCapacity`: well formed, but its counts do not fit.
 - `maud_errorVersion`: another version, or a field only a later version writes.
 - `maud_errorUnsupported`: a bake whose fields do not match.
+
+## Signal analyses (.maudanalysis)
+
+One analysis of one signal: its loudness, its curves, its onsets, its tempo and its beats. `maudSignalAnalyzer_Save` writes it and `maudLoadSignalAnalysis` reads it ([analysis.c](../../src/analysis.c)). The same frames save to the same bytes on every platform, since a program ships and compares them.
+
+### Header
+
+| Offset | Type | Field | Valid values |
+|---|---|---|---|
+| 0 | 8 bytes | magic | `MAUDANLS` |
+| 8 | uint32 | version | 1; another is `maud_errorVersion` |
+| 12 | uint32 | CRC-32 | of every byte from offset 16 to the end |
+
+### Fields
+
+From offset 16:
+
+| Tag | Payload | Absent |
+|---|---|---|
+| `head` | 48 bytes: the sample rate (uint32, 8,000 to 384,000), the channel count (uint32, 1 to 12), the frame count (uint32, up to `MAUD_MAX_ANALYSIS_FRAMES`), the curves' point count (uint32), the onset count (uint32), the beat count (uint32); then float32 each: the integrated loudness in LUFS, the loudness range in LU (0 to 400), the sample peak in dBFS, the true peak in dBTP, the tempo (0, or 30 to 300 beats a minute) and its confidence (0 to 1). Loudness and peaks are -200 to 200, -200 for none. | `maud_errorFormat` |
+| `mome` | per point, the momentary loudness as float32, -200 to 200 | no points |
+| `shrt` | per point, the short-term loudness as float32, -200 to 200 | no points |
+| `onst` | per onset, its frame (uint32, below the frame count, rising strictly) and its strength (float32, finite and at least 0) | no onsets |
+| `beat` | per beat, its frame (uint32, below the frame count, rising strictly) | no beats |
+
+The counts must be the ones the analysis gives: as many points as whole 100 ms segments in the frames (`(10 * frames + 9) / rate`), at most one onset in four of the hops of `(rate + 50) / 100` frames and one beat a hop, and each field's length its count times 4 bytes (8 for an onset). A field with a count of 0 is left out.

@@ -11,7 +11,7 @@ A program that makes sound has to find the output, play to it without dropouts, 
 - **Device**: playback, capture, duplex and loopback streams on Linux (PipeWire, PulseAudio, ALSA), Windows, macOS, iOS, Android and the web; device lists and hotplug, following the default device, typed device loss, a stream clock for synchronization, the platform's voice processing and the library's own (voice detection, gain control, noise suppression, echo cancellation), and an offline backend for tests and rendering to memory.
 - **Spatial**: binaural rendering through HRTF sets, a third-order ambisonic bed, speaker panning and decoding, air absorption, directivity, occlusion and transmission, a parametric reverb, geometric reflections, paths around corners, and probe sets baked offline to the same bytes on every platform.
 
-Both parts share a spectrum analyzer: a signal's power in bands the program chooses, for meters and anything else that follows them.
+Both parts share two analyzers: a spectrum analyzer, for meters and anything else that follows a signal's bands, and an offline analysis of a signal's loudness, onsets, tempo and beats, saved to the same bytes on every platform.
 
 It owns no mixer, voices or decoders: the program mixes, and the library moves its frames to and from the device or renders the sources it is given. Nothing on the audio thread allocates, locks or waits.
 

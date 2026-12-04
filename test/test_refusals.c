@@ -6,13 +6,14 @@
 // maud_errorCapacity, never a crash or a half-made object, and holds
 // nothing; once every block is given, it is made. The objects: an HRTF
 // set, the effects and decoders, the voice processors, the spectrum
-// analyzer, a scene, a spatializer with reflections and paths whose
-// probe set is baked, saved and loaded, and an offline context with an
-// output and a duplex stream.
+// and signal analyzers and a loaded analysis, a scene, a spatializer
+// with reflections and paths whose probe set is baked, saved and
+// loaded, and an offline context with an output and a duplex stream.
 
 #include "test_harness.h"
 
 #include "maul-audio/ambisonics.h"
+#include "maul-audio/analysis.h"
 #include "maul-audio/binaural.h"
 #include "maul-audio/context.h"
 #include "maul-audio/direct.h"
@@ -269,6 +270,56 @@ static void UndoSpectrumAnalyzer(void* made)
     maudDestroySpectrumAnalyzer(*(maudSpectrumAnalyzer**)made);
 }
 
+static maudResult MakeSignalAnalyzer(const maudAllocator* allocator, void* made)
+{
+    maudSignalAnalyzerDef def = maudDefaultSignalAnalyzerDef();
+    def.maxFrames = 48000;
+    def.allocator = *allocator;
+    return maudCreateSignalAnalyzer(&def, made);
+}
+
+static void UndoSignalAnalyzer(void* made)
+{
+    maudDestroySignalAnalyzer(*(maudSignalAnalyzer**)made);
+}
+
+// A second of a click track's analysis, which every loading sweep reads.
+static uint8_t s_analysis[4096];
+static size_t s_analysisSize = 0;
+
+static void SaveAnalysis(void)
+{
+    maudSignalAnalyzerDef def = maudDefaultSignalAnalyzerDef();
+    def.layout = maud_layoutMono;
+    def.maxFrames = 48000;
+    maudSignalAnalyzer* analyzer = nullptr;
+    static float frames[48000];
+    for (uint32_t i = 0; i < 48000; ++i)
+    {
+        frames[i] = i % 12000 < 200 ? 0.5f : 0.0f;
+    }
+    CHECK(maudCreateSignalAnalyzer(&def, &analyzer) == maud_success &&
+              maudSignalAnalyzer_Feed(analyzer, frames, 48000) == maud_success &&
+              maudSignalAnalyzer_Save(analyzer, s_analysis, sizeof s_analysis, &s_analysisSize) ==
+                  maud_success,
+          "an analysis to load");
+    maudDestroySignalAnalyzer(analyzer);
+}
+
+static maudResult MakeSignalAnalysis(const maudAllocator* allocator, void* made)
+{
+    maudSignalAnalysisDef def = maudDefaultSignalAnalysisDef();
+    def.bytes = s_analysis;
+    def.byteCount = s_analysisSize;
+    def.allocator = *allocator;
+    return maudLoadSignalAnalysis(&def, made);
+}
+
+static void UndoSignalAnalysis(void* made)
+{
+    maudDestroySignalAnalysis(*(maudSignalAnalysis**)made);
+}
+
 // A closed 5 by 4 by 3 m office.
 static maudResult MakeOffice(const maudAllocator* allocator, maudScene** sceneOut)
 {
@@ -434,6 +485,9 @@ int main(void)
     Sweep("noise suppressor", MakeNoiseSuppressor, UndoNoiseSuppressor);
     Sweep("echo canceller", MakeEchoCanceller, UndoEchoCanceller);
     Sweep("spectrum analyzer", MakeSpectrumAnalyzer, UndoSpectrumAnalyzer);
+    Sweep("signal analyzer", MakeSignalAnalyzer, UndoSignalAnalyzer);
+    SaveAnalysis();
+    Sweep("signal analysis", MakeSignalAnalysis, UndoSignalAnalysis);
     Sweep("scene", MakeScene, UndoScene);
     maudAllocator c = {0};
     CHECK(MakeOffice(&c, &s_office) == maud_success, "the office");
