@@ -66,5 +66,3 @@ mkdir -p out/browser && cp test/web/package*.json out/browser/ && npm ci --prefi
 cmake --preset web-emscripten && cmake --build --preset web-emscripten
 MAUD_PUPPETEER=$PWD/out/browser/node_modules/puppeteer ctest --preset web-emscripten
 ```
-
-Three pages are quarantined: the clock and loopback pages, which measure timing and capture in a real browser (#3, #4), and `page_web_plain`, whose xrun counts follow how busy the main thread is through the web clock's lost-frame rule (#5). They carry the `quarantine` label and run at night; each leaves quarantine after 14 nightly runs in a row pass against the null sink.
