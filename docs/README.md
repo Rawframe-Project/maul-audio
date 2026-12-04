@@ -6,6 +6,7 @@
 - [Devices and streams](user/devices-and-streams.md): contexts, devices, playing and capturing, following the default, notifications, suspension, timing, duplex, loopback, exclusive and object streams.
 - [Offline rendering](user/offline-rendering.md): rendering without hardware, and scripting device changes for tests.
 - [Voice processing](user/voice-processing.md): the platform's processing and the library's detector, gain control, noise suppressor and echo canceller.
+- [Pitch shifting](user/pitch-shifting.md): moving a signal's pitch and keeping its duration.
 - [Analysis](user/analysis.md): the spectrum analyzer, for meters and anything that follows a signal's bands, and the offline analysis of loudness, onsets, tempo and beats.
 - [Spatial audio](user/spatial-audio.md): HRTF sets, the binaural effect, the ambisonic bed, speakers, the direct effect and the reverb.
 - [Environments](user/environments.md): the spatializer, scenes, reverberation, reflections, probe sets, paths and bakes.
@@ -17,7 +18,7 @@
 
 - [Overview](internals/overview.md): the library profile and how the parts fit.
 - [Glossary](internals/glossary.md).
-- [Real-time rules](internals/realtime.md), [Devices](internals/devices.md), [Streams](internals/streams.md), [Backends](internals/backends.md), [The web](internals/web.md), [Voice processing](internals/voice-processing.md), [Analysis](internals/analysis.md).
+- [Real-time rules](internals/realtime.md), [Devices](internals/devices.md), [Streams](internals/streams.md), [Backends](internals/backends.md), [The web](internals/web.md), [Voice processing](internals/voice-processing.md), [Analysis](internals/analysis.md), [Pitch shifting](internals/pitch-shifting.md).
 - [Spatial rendering](internals/spatial-rendering.md), [Propagation](internals/propagation.md), [File formats](internals/file-formats.md).
 - [Maul conventions](internals/maul-conventions.md): the rules every Maul library follows.
 

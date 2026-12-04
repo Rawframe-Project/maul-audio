@@ -69,3 +69,4 @@ From there, [Devices and streams](devices-and-streams.md) continues with the Dev
 
 - `sample_devices [seconds] [capture] [--device <key>]` lists the devices with their keys, plays a quiet tone on the default output and prints every notification for 60 seconds or the number given; with `capture` it also captures the default input and prints its peak each second, and with `--device` it plays on the output with that key instead of following the default. On the web it builds as a page that starts at the first click.
 - `sample_binaural <set.maudhrtf> <out.wav>` renders a source circling the listener to a WAV file, without a device: `sample_binaural data/hrtf/sadie2-ku100-48k.maudhrtf circle.wav`.
+- `sample_pitch <in.wav> <out.wav> <semitones> [window]` shifts a 16-bit mono or stereo WAV file's pitch and keeps its length, the latency taken off the start: `sample_pitch voice.wav higher.wav 5`.

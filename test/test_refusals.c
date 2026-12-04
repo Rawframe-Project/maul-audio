@@ -5,7 +5,8 @@
 // allocator. Refusing each of an object's blocks in turn gives
 // maud_errorCapacity, never a crash or a half-made object, and holds
 // nothing; once every block is given, it is made. The objects: an HRTF
-// set, the effects and decoders, the voice processors, the spectrum
+// set, the effects and decoders, the voice processors, the pitch
+// shifter, the spectrum
 // and signal analyzers and a loaded analysis, a scene, a spatializer
 // with reflections and paths whose probe set is baked, saved and
 // loaded, and an offline context with an output and a duplex stream.
@@ -17,6 +18,7 @@
 #include "maul-audio/binaural.h"
 #include "maul-audio/context.h"
 #include "maul-audio/direct.h"
+#include "maul-audio/pitch.h"
 #include "maul-audio/reverb.h"
 #include "maul-audio/scene.h"
 #include "maul-audio/spatializer.h"
@@ -258,6 +260,18 @@ static void UndoEchoCanceller(void* made)
     maudDestroyEchoCanceller(*(maudEchoCanceller**)made);
 }
 
+static maudResult MakePitchShifter(const maudAllocator* allocator, void* made)
+{
+    maudPitchShifterDef def = maudDefaultPitchShifterDef();
+    def.allocator = *allocator;
+    return maudCreatePitchShifter(&def, made);
+}
+
+static void UndoPitchShifter(void* made)
+{
+    maudDestroyPitchShifter(*(maudPitchShifter**)made);
+}
+
 static maudResult MakeSpectrumAnalyzer(const maudAllocator* allocator, void* made)
 {
     maudSpectrumAnalyzerDef def = maudDefaultSpectrumAnalyzerDef();
@@ -484,6 +498,7 @@ int main(void)
     Sweep("gain control", MakeGainControl, UndoGainControl);
     Sweep("noise suppressor", MakeNoiseSuppressor, UndoNoiseSuppressor);
     Sweep("echo canceller", MakeEchoCanceller, UndoEchoCanceller);
+    Sweep("pitch shifter", MakePitchShifter, UndoPitchShifter);
     Sweep("spectrum analyzer", MakeSpectrumAnalyzer, UndoSpectrumAnalyzer);
     Sweep("signal analyzer", MakeSignalAnalyzer, UndoSignalAnalyzer);
     SaveAnalysis();

@@ -35,6 +35,7 @@ The effects are standalone objects with no shared state: an HRTF set, a binaural
 - [Backends](backends.md) and [The web](web.md): what each platform does that the code alone does not explain.
 - [Voice processing](voice-processing.md): the four processors.
 - [Analysis](analysis.md): the spectrum and signal analyzers, which are base code.
+- [Pitch shifting](pitch-shifting.md): the pitch shifter, which is base code too.
 - [Spatial rendering](spatial-rendering.md), [Propagation](propagation.md), [File formats](file-formats.md): the Spatial part.
 - [Maul conventions](maul-conventions.md): the family's rules on naming, errors, memory, threads and the ABI.
 
