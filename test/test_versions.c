@@ -13,6 +13,7 @@
 #include "test_harness.h"
 
 #include "maul-audio/ambisonics.h"
+#include "maul-audio/analysis.h"
 #include "maul-audio/direct.h"
 #include "maul-audio/hrtf.h"
 #include "maul-audio/reverb.h"
@@ -90,6 +91,16 @@ static maudResult SpectrumAnalyzer(const maudSpectrumAnalyzerDef* def, void* out
     return maudCreateSpectrumAnalyzer(def, out);
 }
 
+static maudResult SignalAnalyzer(const maudSignalAnalyzerDef* def, void* out)
+{
+    return maudCreateSignalAnalyzer(def, out);
+}
+
+static maudResult SignalAnalysis(const maudSignalAnalysisDef* def, void* out)
+{
+    return maudLoadSignalAnalysis(def, out);
+}
+
 static maudResult EchoCanceller(const maudEchoCancellerDef* def, void* out)
 {
     return maudCreateEchoCanceller(def, out);
@@ -137,6 +148,8 @@ int main(void)
     ALL(maudNoiseSuppressorDef, maudDefaultNoiseSuppressorDef(), NoiseSuppressor);
     ALL(maudEchoCancellerDef, maudDefaultEchoCancellerDef(), EchoCanceller);
     ALL(maudSpectrumAnalyzerDef, maudDefaultSpectrumAnalyzerDef(), SpectrumAnalyzer);
+    ALL(maudSignalAnalyzerDef, maudDefaultSignalAnalyzerDef(), SignalAnalyzer);
+    ALL(maudSignalAnalysisDef, maudDefaultSignalAnalysisDef(), SignalAnalysis);
     CHECK(all, "every root def stamped, and another version or no cookie refused");
     return s_failures == 0 ? 0 : 1;
 }

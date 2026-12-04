@@ -5,6 +5,9 @@ aaudio_java: aaudio_core utf8
 aaudio_stream: aaudio_core aaudio_java clock context context_core device follow period retry thread voice xrun
 air_absorption: fpenv portable_math
 allocator: fpenv
+analysis: allocator analysis_file analysis_rhythm fpenv portable_math
+analysis_file: allocator analysis_rhythm crc32 file_fields fpenv
+analysis_rhythm: portable_math
 alsa_api:
 alsa_chmap:
 alsa_core: alsa_api alsa_chmap alsa_scan context_core worker
@@ -105,7 +108,7 @@ pulse_stream: clock context context_core follow invariant period pulse_core retr
 ramp:
 ramp_mix: cpu_avx2 ramp simd
 ramp_mix_avx2: ramp_mix
-real_fft: allocator real_fft_kernel
+real_fft: allocator portable_math real_fft_kernel
 real_fft_kernel: cpu_avx2 real_fft_stages
 real_fft_kernel_avx2: real_fft_kernel real_fft_stages
 real_fft_stages: simd
@@ -125,7 +128,7 @@ spatializer_paths: bake_file fpenv pathing probe_bake probe_graph probe_sets ref
 spatializer_state: pathing probe_sets reflections reverb_estimate
 speaker_decoder: allocator overlap spherical_harmonics
 speaker_panner: allocator overlap ramp ramp_mix spherical_harmonics
-spectrum: allocator flush real_fft
+spectrum: allocator flush portable_math real_fft
 spherical_harmonics: exact_scale
 staged: partitioned
 stream: backend clock context context_core duplex follow period stream_open thread

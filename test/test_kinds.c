@@ -10,6 +10,7 @@
 #include "test_harness.h"
 
 #include "maul-audio/ambisonics.h"
+#include "maul-audio/analysis.h"
 #include "maul-audio/context.h"
 #include "maul-audio/device.h"
 #include "maul-audio/focus.h"
@@ -189,6 +190,32 @@ static void TestSpectrum(int32_t below)
     CHECK(maudCreateSpectrumAnalyzer(&analyzerDef, &analyzer) == maud_errorInvalid &&
               analyzer == nullptr,
           "a spectrum analyzer's layout");
+    maudSignalAnalyzerDef signalDef = maudDefaultSignalAnalyzerDef();
+    signalDef.layout = below;
+    maudSignalAnalyzer* signal = (maudSignalAnalyzer*)&signalDef;
+    CHECK(maudCreateSignalAnalyzer(&signalDef, &signal) == maud_errorInvalid && signal == nullptr,
+          "a signal analyzer's layout");
+    signalDef = maudDefaultSignalAnalyzerDef();
+    signalDef.maxFrames = 48000;
+    uint8_t bytes[1024];
+    size_t size = 0;
+    static float silence[48000];
+    CHECK(maudCreateSignalAnalyzer(&signalDef, &signal) == maud_success &&
+              maudSignalAnalyzer_Feed(signal, silence, 24000) == maud_success &&
+              maudSignalAnalyzer_Save(signal, bytes, sizeof bytes, &size) == maud_success,
+          "an analysis");
+    maudDestroySignalAnalyzer(signal);
+    maudSignalAnalysisDef analysisDef = maudDefaultSignalAnalysisDef();
+    analysisDef.bytes = bytes;
+    analysisDef.byteCount = size;
+    maudSignalAnalysis* analysis = nullptr;
+    float point = 1.0f;
+    CHECK(maudLoadSignalAnalysis(&analysisDef, &analysis) == maud_success &&
+              maudSignalAnalysis_GetLoudnessCurve(analysis, below, 0, 1, &point) ==
+                  maud_errorInvalid &&
+              point == 1.0f,
+          "a loudness curve");
+    maudDestroySignalAnalysis(analysis);
 }
 
 int main(void)
