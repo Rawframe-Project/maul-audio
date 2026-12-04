@@ -13,7 +13,11 @@
 // denominator inside a triangle, which holds every blend of two stable
 // ones. A reverb with a tail has a second such network for the slower
 // slope, its lines between the first's (24 to 72 ms) so that the two do
-// not ring together, fed the same delayed send at its own levels.
+// not ring together, fed the same delayed send at its own levels. The
+// lengths are times, so the lines scale with the rate; at a rate too low
+// for every octave or band, the filters design those below it
+// (octave_eq.h, band_eq.h), and each octave they carry decays as it
+// would at any other rate.
 
 #include "maul-audio/reverb.h"
 
@@ -29,7 +33,7 @@
 #define LINES       MAUD_REVERB_LINES
 #define FILTERS     MAUD_REVERB_FILTERS
 #define RAMP_FRAMES 8u
-#define MIN_RATE    44100u
+#define MIN_RATE    8000u
 #define MAX_RATE    384000u
 #define MIN_TIME    0.1f
 #define MAX_TIME    20.0f
@@ -357,9 +361,12 @@ static void Run(Network* n, const Bank* k, const float* in, float* const* bed, u
     maudReverbRun(&lines, k, in, bed, count);
 }
 
-// After a block: the samples each line took in it and the filters'
-// states flushed, off each sample's recursion. A line is longer than
-// any run, so nothing written is read back before its flush.
+// After a chunk: the samples each line took in it and the filters'
+// states flushed, off each sample's recursion. At low rates a chunk may
+// outlast a line (256 frames against 191 at 8 kHz), and the whole line
+// is flushed; a sample read back before its flush is at most a chunk
+// from the floor, too little time to fall into the subnormal range at
+// the shortest reverberation time.
 static void Flush(Network* n, uint32_t count)
 {
     for (int i = 0; i < LINES; ++i)

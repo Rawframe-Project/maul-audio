@@ -12,7 +12,10 @@
 // send held in a channel of the bed; a change of
 // times ramps across its call; silence stays silent; a reset silences the
 // tail, and clears a sample that is not finite; nothing allocates while
-// processing; bad calls write nothing.
+// processing; bad calls write nothing. From 8 kHz to 32 kHz, where the
+// lines are shorter and fewer octaves and bands fit below the rate, each
+// octave it designs decays as at 48 kHz within the same bounds, a tail
+// gives the model's energy, and the low band's level holds.
 
 #include "test_harness.h"
 
@@ -23,7 +26,6 @@
 #include <string.h>
 
 #define PI           3.14159265358979323846
-#define RATE         48000.0
 #define DIFFUSE_LOW  0.25
 #define DIFFUSE_HIGH 0.45
 #define RAMPED       0.05
@@ -33,6 +35,10 @@ enum
     LENGTH = 168000
 };
 
+// The rate the reverbs under test run at, and every measure with them,
+// and the frames of 3.5 s at it, which responses run for.
+static double s_rate = 48000.0;
+static int s_frames = LENGTH;
 static long s_allocations;
 
 static void* CountedAlloc(size_t size, size_t alignment, void* context)
@@ -54,6 +60,7 @@ static void CountedFree(void* memory, size_t size, size_t alignment, void* conte
 static maudReverb* Create(void)
 {
     maudReverbDef def = maudDefaultReverbDef();
+    def.sampleRate = (uint32_t)s_rate;
     def.allocator = (maudAllocator){CountedAlloc, CountedFree, nullptr};
     maudReverb* r = nullptr;
     CHECK(maudCreateReverb(&def, &r) == maud_success, "a reverb");
@@ -86,7 +93,7 @@ static void Respond(maudReverb* r, const float* before, const float* times)
                                0.0f,
                                {0.0f, 0.0f, 0.0f},
                                {0.0f, 0.0f, 0.0f}};
-    for (int at = 0; at < LENGTH; at += 480)
+    for (int at = 0; at < s_frames; at += 480)
     {
         float* bed[4] = {s_bed[0] + at, s_bed[1] + at, s_bed[2] + at, s_bed[3] + at};
         CHECK(maudReverb_Process(r, &params, s_in + at, bed, 480) == maud_success, "process");
@@ -100,7 +107,7 @@ static void CheckDiffuse(void)
     double energy[4] = {0.0};
     for (int c = 0; c < 4; ++c)
     {
-        for (int n = 2400; n < LENGTH; ++n)
+        for (int n = (int)(0.05 * s_rate); n < s_frames; ++n)
         {
             energy[c] += (double)s_bed[c][n] * (double)s_bed[c][n];
         }
@@ -118,7 +125,7 @@ static void CheckDiffuse(void)
 // run in place over s_band.
 static void Section(double hz, bool high, double q)
 {
-    double w = 2.0 * PI * hz / RATE;
+    double w = 2.0 * PI * hz / s_rate;
     double alpha = sin(w) / (2.0 * q);
     double c = cos(w);
     double a0 = 1.0 + alpha;
@@ -127,7 +134,7 @@ static void Section(double hz, bool high, double q)
     double a[3] = {1.0, -2.0 * c / a0, (1.0 - alpha) / a0};
     double s1 = 0.0;
     double s2 = 0.0;
-    for (int n = 0; n < LENGTH; ++n)
+    for (int n = 0; n < s_frames; ++n)
     {
         double x = (double)s_band[n];
         double y = b[0] * x + s1;
@@ -144,7 +151,7 @@ static void Section(double hz, bool high, double q)
 // the late decay and reads 15 to 20 % long.
 static void BandPass(double hz)
 {
-    for (int n = 0; n < LENGTH; ++n)
+    for (int n = 0; n < s_frames; ++n)
     {
         s_band[n] = s_bed[0][n];
     }
@@ -152,7 +159,7 @@ static void BandPass(double hz)
     {
         double q = 1.0 / (2.0 * cos(PI * (2.0 * k + 1.0) / 16.0));
         Section(hz / sqrt(2.0), true, q);
-        if (hz * sqrt(2.0) < 0.45 * RATE)
+        if (hz * sqrt(2.0) < 0.45 * s_rate)
         {
             Section(hz * sqrt(2.0), false, q);
         }
@@ -163,14 +170,14 @@ static double T30(void)
 {
     static double decay[LENGTH];
     double sum = 0.0;
-    for (int n = LENGTH; n-- > 0;)
+    for (int n = s_frames; n-- > 0;)
     {
         sum += (double)s_band[n] * (double)s_band[n];
         decay[n] = sum;
     }
     int start = -1;
     int end = -1;
-    for (int n = 0; n < LENGTH && end < 0; ++n)
+    for (int n = 0; n < s_frames && end < 0; ++n)
     {
         double db = 10.0 * log10(decay[n] / decay[0] + 1e-30);
         start = start < 0 && db < -5.0 ? n : start;
@@ -183,7 +190,7 @@ static double T30(void)
     int count = end - start;
     for (int n = start; n < end; ++n)
     {
-        double t = n / RATE;
+        double t = n / s_rate;
         double db = 10.0 * log10(decay[n] / decay[0]);
         st += t;
         sd += db;
@@ -331,11 +338,13 @@ static void TestBehaviour(void)
     maudDestroyReverb(nullptr);
     maudReverbDef def = maudDefaultReverbDef();
     maudReverb* none = (maudReverb*)&def;
-    def.sampleRate = 32000;
-    CHECK(maudCreateReverb(&def, &none) == maud_errorInvalid && none == nullptr, "32 kHz");
-    uint32_t ends[2] = {44100, 384000};
+    uint32_t outside[2] = {7999, 384001};
+    uint32_t ends[2] = {8000, 384000};
     for (int i = 0; i < 2; ++i)
     {
+        def.sampleRate = outside[i];
+        CHECK(maudCreateReverb(&def, &none) == maud_errorInvalid && none == nullptr,
+              "a rate past the ends");
         def.sampleRate = ends[i];
         CHECK(maudCreateReverb(&def, &none) == maud_success, "the rates' ends taken");
         maudDestroyReverb(none);
@@ -566,7 +575,7 @@ static double LowOverMiddle(const float* levels)
     memset(s_in, 0, sizeof(s_in));
     memset(s_bed, 0, sizeof(s_bed));
     s_in[0] = 1.0f;
-    for (int at = 0; at < LENGTH; at += 480)
+    for (int at = 0; at < s_frames; at += 480)
     {
         float* bed[4] = {s_bed[0] + at, s_bed[1] + at, s_bed[2] + at, s_bed[3] + at};
         CHECK(maudReverb_Process(r, &p, s_in + at, bed, 480) == maud_success, "process");
@@ -577,7 +586,7 @@ static double LowOverMiddle(const float* levels)
     for (int k = 0; k < 2; ++k)
     {
         BandPass(centres[k]);
-        for (int i = 0; i < LENGTH; ++i)
+        for (int i = 0; i < s_frames; ++i)
         {
             energy[k] += (double)s_band[i] * (double)s_band[i];
         }
@@ -603,6 +612,7 @@ static void Sequence(bool tail, const maudReverbParams* params, const int* impul
                      uint32_t stop, uint32_t start)
 {
     maudReverbDef def = maudDefaultReverbDef();
+    def.sampleRate = (uint32_t)s_rate;
     def.enableTail = tail;
     def.allocator = (maudAllocator){CountedAlloc, CountedFree, nullptr};
     maudReverb* r = nullptr;
@@ -616,7 +626,7 @@ static void Sequence(bool tail, const maudReverbParams* params, const int* impul
         s_in[impulses[i]] = 1.0f;
     }
     long before = s_allocations;
-    for (uint32_t at = 0; at < LENGTH; at += 480)
+    for (uint32_t at = 0; at < (uint32_t)s_frames; at += 480)
     {
         float* bed[4] = {s_bed[0] + at, s_bed[1] + at, s_bed[2] + at, s_bed[3] + at};
         bool on = at / 480 < stop || at / 480 >= start;
@@ -630,7 +640,7 @@ static void Sequence(bool tail, const maudReverbParams* params, const int* impul
 // The impulse response, the tail stopped from block stop on.
 static void TailResponse(const maudReverbParams* params, uint32_t stop, bool tail)
 {
-    Sequence(tail, params, (const int[]){0}, 1, stop, LENGTH / 480);
+    Sequence(tail, params, (const int[]){0}, 1, stop, s_frames / 480);
 }
 
 // What a reverb's tail adds to W: the bed with a tail less the bed
@@ -641,7 +651,7 @@ static void Added(const maudReverbParams* params, const int* impulses, int count
     Sequence(true, params, impulses, count, stop, start);
     memcpy(added, s_bed[0], LENGTH * sizeof(float));
     Sequence(false, params, impulses, count, stop, start);
-    for (int n = 0; n < LENGTH; ++n)
+    for (int n = 0; n < s_frames; ++n)
     {
         added[n] -= s_bed[0][n];
     }
@@ -685,7 +695,7 @@ static void TestTailCleared(void)
     Added(&p, blocks, 49, 1, 50, s_again);
     double ringing = 0.0;
     double after = 0.0;
-    for (int n = 0; n < LENGTH; ++n)
+    for (int n = 0; n < s_frames; ++n)
     {
         double* peak = n < 50 * 480 ? &ringing : &after;
         *peak = fmax(*peak, fabs((double)s_again[n]));
@@ -699,13 +709,13 @@ static void TestTailBand(void)
 {
     maudReverbParams p = {
         {1.5f, 1.5f, 1.5f}, {-96.0f, -96.0f, -96.0f}, 0.0f, {0.0f, 1.5f, 0.0f}, {0.0f, 0.0f, 0.0f}};
-    TailResponse(&p, LENGTH / 480, true);
+    TailResponse(&p, s_frames / 480, true);
     double energy[2] = {0.0, 0.0};
     const double centres[2] = {125.0, 2000.0};
     for (int k = 0; k < 2; ++k)
     {
         BandPass(centres[k]);
-        for (int i = 0; i < LENGTH; ++i)
+        for (int i = 0; i < s_frames; ++i)
         {
             energy[k] += (double)s_band[i] * (double)s_band[i];
         }
@@ -724,7 +734,8 @@ static double OverModel(double time, double start, double end)
     for (int i = (int)(start * 100.0); i < (int)(end * 100.0); ++i, ++bins)
     {
         double energy = 0.0;
-        for (int n = i * 480; n < (i + 1) * 480; ++n)
+        for (int n = (int)lround(i * s_rate / 100.0); n < (int)lround((i + 1) * s_rate / 100.0);
+             ++n)
         {
             energy += (double)s_bed[0][n] * (double)s_bed[0][n];
         }
@@ -736,7 +747,7 @@ static double OverModel(double time, double start, double end)
 static double Peak(double start, double end)
 {
     double peak = 0.0;
-    for (int n = (int)(start * RATE); n < (int)(end * RATE); ++n)
+    for (int n = (int)(start * s_rate); n < (int)(end * s_rate); ++n)
     {
         peak = fmax(peak, fabs((double)s_bed[0][n]));
     }
@@ -759,7 +770,7 @@ static void TestTail(void)
     TailResponse(&first, 1000, true);
     double reference = OverModel(1.5, 0.1, 0.8);
     double single = 0.0;
-    for (int n = (int)(0.1 * RATE); n < (int)(1.0 * RATE); ++n)
+    for (int n = (int)(0.1 * s_rate); n < (int)(1.0 * s_rate); ++n)
     {
         single += (double)s_bed[0][n] * (double)s_bed[0][n];
     }
@@ -767,7 +778,7 @@ static void TestTail(void)
     memcpy(both.tailTime, both.reverbTime, sizeof(both.tailTime));
     TailResponse(&both, 1000, true);
     double sum = 0.0;
-    for (int n = (int)(0.1 * RATE); n < (int)(1.0 * RATE); ++n)
+    for (int n = (int)(0.1 * s_rate); n < (int)(1.0 * s_rate); ++n)
     {
         sum += (double)s_bed[0][n] * (double)s_bed[0][n];
     }
@@ -882,6 +893,79 @@ static void TestBadSample(void)
     }
 }
 
+// Below 44.1 kHz: the octaves whose centres lie below 0.4 of the rate
+// decay as requested within 12 % (measured: 8 % at most, in the highest,
+// which carries the shelf as 16 kHz does at 48 kHz); a tail alone and
+// the first slope give the model's energy within 1 dB, as in TestTail;
+// and the low band at -20 dB falls by 16 to 25 dB against 2 kHz
+// (measured: 22.9 dB from 16 kHz up, as at 48 kHz, and 24.4 dB at
+// 8 kHz, where the middle band ends at 3.6 kHz).
+static void TestLowRates(void)
+{
+    const double rates[] = {8000.0, 11025.0, 16000.0, 22050.0, 32000.0};
+    const float times[2][3] = {{2.0f, 1.0f, 0.3f}, {1.2f, 0.8f, 0.4f}};
+    for (size_t i = 0; i < sizeof(rates) / sizeof(rates[0]); ++i)
+    {
+        s_rate = rates[i];
+        s_frames = (int)(3.5 * s_rate) / 480 * 480;
+        for (int c = 0; c < 2; ++c)
+        {
+            maudReverb* r = Create();
+            Respond(r, times[c], times[c]);
+            maudDestroyReverb(r);
+            int highest = 2;
+            while (31.25 * pow(2.0, highest + 1) < 0.4 * s_rate)
+            {
+                highest += 1;
+            }
+            double worst = 0.0;
+            double top = 0.0;
+            printf("%.0f Hz, times %.1f / %.1f / %.1f s, octave errors %%:", s_rate,
+                   (double)times[c][0], (double)times[c][1], (double)times[c][2]);
+            for (int k = 2; k <= highest; ++k)
+            {
+                double hz = 31.25 * pow(2.0, k);
+                BandPass(hz);
+                double error = T30() / Requested(times[c], hz) - 1.0;
+                printf(" %+.0f", 100.0 * error);
+                if (k == highest)
+                {
+                    top = fabs(error);
+                }
+                else
+                {
+                    worst = fmax(worst, fabs(error));
+                }
+            }
+            printf("\n");
+            CheckDiffuse();
+            CHECK(worst < 0.12, "each octave below the highest decays as requested");
+            CHECK(top < 0.12, "and the highest");
+        }
+        maudReverbParams alone = {{0.3f, 0.3f, 0.3f},
+                                  {-96.0f, -96.0f, -96.0f},
+                                  0.0f,
+                                  {1.5f, 1.5f, 1.5f},
+                                  {0.0f, 0.0f, 0.0f}};
+        TailResponse(&alone, 1000, true);
+        double tail = OverModel(1.5, 0.1, 0.8);
+        maudReverbParams first = {
+            {1.5f, 1.5f, 1.5f}, {0.0f, 0.0f, 0.0f}, 0.0f, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
+        TailResponse(&first, 1000, true);
+        double reference = OverModel(1.5, 0.1, 0.8);
+        printf("%.0f Hz, tail: alone %.2f dB from the model, the first %.2f dB\n", s_rate, tail,
+               reference);
+        CHECK(fabs(tail) < 1.0 && fabs(reference) < 1.0, "the tail's energy as the model's");
+        const float flat[3] = {0.0f, 0.0f, 0.0f};
+        const float low[3] = {-20.0f, 0.0f, 0.0f};
+        double drop = 10.0 * log10(LowOverMiddle(low) / LowOverMiddle(flat));
+        printf("%.0f Hz, low band at -20 dB: 125 Hz against 2 kHz, %.1f dB\n", s_rate, drop);
+        CHECK(drop < -16.0 && drop > -25.0, "the low band down");
+    }
+    s_rate = 48000.0;
+    s_frames = LENGTH;
+}
+
 int main(void)
 {
     TestTail();
@@ -893,5 +977,6 @@ int main(void)
     TestBandLevel();
     TestBehaviour();
     TestBadSample();
+    TestLowRates();
     return s_failures == 0 ? 0 : 1;
 }

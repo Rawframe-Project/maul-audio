@@ -7,7 +7,8 @@
 // gains set directly to the targets miss by more than 1 dB; zero targets
 // pass the signal unchanged; a ramp ends on the new filters and a step in
 // the targets makes no click in a sine; coefficients changing every 16
-// samples keep the output bounded; every supported rate holds; a ramp
+// samples keep the output bounded; every supported rate holds, down to
+// 8 kHz, where the high band does not fit and two bands remain; a ramp
 // between equal filters, in segments down to one frame, matches the
 // steady run bit for bit.
 
@@ -100,6 +101,7 @@ static double DenseMean(double low, double high, double rate)
 static double WorstError(const maudBandEqSetup* setup, double rate, bool solve, int trials)
 {
     double top = fmin(20000.0, 0.45 * rate);
+    int count = setup->bandCount;
     double worst = 0.0;
     for (int trial = 0; trial < trials; ++trial)
     {
@@ -114,15 +116,16 @@ static double WorstError(const maudBandEqSetup* setup, double rate, bool solve, 
         {
             targets[b] -= highest;
         }
-        double gains[3] = {targets[0], targets[1], targets[2]};
+        double gains[3] = {targets[0], targets[1], count == 3 ? targets[2] : 0.0};
         if (solve)
         {
             maudSolveBandEq(setup, targets, gains);
         }
         Respond(setup, gains);
-        double measured[3] = {DenseMean(20.0, 800.0, rate), DenseMean(800.0, 8000.0, rate),
-                              DenseMean(8000.0, top, rate)};
-        for (int b = 0; b < 3; ++b)
+        double measured[3] = {DenseMean(20.0, 800.0, rate),
+                              DenseMean(800.0, count == 3 ? 8000.0 : top, rate),
+                              count == 3 ? DenseMean(8000.0, top, rate) : 0.0};
+        for (int b = 0; b < count; ++b)
         {
             worst = fmax(worst, fabs(measured[b] - targets[b]));
         }
@@ -140,13 +143,16 @@ static void TestSolve(void)
     printf("band error at 48 kHz: solved %.3f dB, gains set directly %.3f dB\n", solved, direct);
     CHECK(solved < 0.2, "the solve meets band targets");
     CHECK(direct > 1.0, "where gains set directly do not");
-    const float rates[] = {32000.0f, 44100.0f, 96000.0f, 192000.0f, 384000.0f};
+    const float rates[] = {8000.0f,  11025.0f, 16000.0f, 22050.0f,  25141.0f, 25142.0f,
+                           32000.0f, 44100.0f, 96000.0f, 192000.0f, 384000.0f};
     for (size_t i = 0; i < sizeof(rates) / sizeof(rates[0]); ++i)
     {
         maudSetupBandEq(&setup, rates[i]);
         double error = WorstError(&setup, (double)rates[i], true, 8);
-        printf("band error at %.0f Hz: %.3f dB\n", (double)rates[i], error);
+        printf("band error at %.0f Hz, %d bands: %.3f dB\n", (double)rates[i], setup.bandCount,
+               error);
         CHECK(error < 0.3, "at every supported rate");
+        CHECK(setup.bandCount == (rates[i] >= 25142.0f ? 3 : 2), "the high band where it fits");
     }
 }
 

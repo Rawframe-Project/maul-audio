@@ -144,6 +144,8 @@ maudDestroyReverb(reverb);
 
 Coupled spaces (a hall behind an open door) decay in two slopes. A reverb made with `enableTail` set also renders the slower one from `tailTime` and `tailLevel`, at twice the memory.
 
+A reverb runs at any rate from 8 kHz to 384 kHz, so it can share a mixer's rate, a browser's included. Its lines are times, so their memory scales with the rate. An octave decays at the same time at every rate whose spectrum holds it: the reverb designs the octaves whose centres (31.25 Hz to 16 kHz) lie below 0.4 of the rate, and frequencies above the highest of them decay about as it does. Below 25,142 Hz no high band fits under 0.45 of the rate: the middle band then reaches up to that point, and the high band's `level` and `tailLevel` are ignored, while its `reverbTime` still shapes the octaves just below 8 kHz as at any rate.
+
 ## What every effect shares
 
 - Processing allocates nothing, takes no lock and costs in proportion to its frames, so it runs on the audio thread. Making and destroying an effect allocates and belongs elsewhere.
