@@ -41,7 +41,7 @@ static void TestReverb(void)
     CHECK(maudCreateReverb(&def, nullptr) == maud_errorInvalid, "nowhere to put it");
     maudReverbDef bad[7] = {def, def, def, def, def, def, def};
     bad[0].cookie = 0;
-    bad[1].sampleRate = 44099;
+    bad[1].sampleRate = 7999;
     bad[2].sampleRate = 384001;
     bad[3].maxDelay = -0.001f;
     bad[4].maxDelay = 4.001f;
@@ -61,9 +61,9 @@ static void TestReverb(void)
     }
     CHECK(refused, "a cookie, rate, delay or allocator out of range");
     maudReverbDef edge = def;
-    edge.sampleRate = 44100;
+    edge.sampleRate = 8000;
     edge.maxDelay = 4.0f;
-    CHECK(maudCreateReverb(&edge, &r) == maud_success, "44.1 kHz and 4 s taken");
+    CHECK(maudCreateReverb(&edge, &r) == maud_success, "8 kHz and 4 s taken");
     maudDestroyReverb(r);
     def.maxDelay = 0.1f;
     CHECK(maudCreateReverb(&def, &r) == maud_success, "a reverb");

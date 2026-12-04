@@ -5,7 +5,8 @@
 // gently and steeply, a measured hall, a narrow bump, a long room) and
 // the shortest and longest lines, the equalizer's loss at each octave
 // centre gives the requested time within 3 % (measured: 2.0 %), 0.7 % on
-// average (measured: 0.49 %).
+// average (measured: 0.49 %); at 8, 16, 22.05 and 32 kHz, the octaves
+// designed below 0.4 of the rate within the same bounds.
 
 #include "octave_eq.h"
 #include "test_harness.h"
@@ -28,17 +29,19 @@ static double Db(const maudBiquad* f, double w)
     return 10.0 * log10(num / den);
 }
 
-static void TestFit(void)
+static void TestFit(double rate, int octaves)
 {
     maudOctaveEqSetup setup;
-    maudSetupOctaveEq(&setup, 48000.0);
+    maudSetupOctaveEq(&setup, rate);
+    CHECK(setup.octaves == octaves, "the octaves below 0.4 of the rate");
     const double cases[6][MAUD_OCTAVES] = {{1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0},
                                            {2.0, 2.0, 2.0, 1.8, 1.6, 1.4, 1.2, 1.0, 0.7, 0.5},
                                            {2.0, 2.0, 2.0, 1.7, 1.4, 1.1, 0.8, 0.5, 0.35, 0.3},
                                            {3.0, 2.8, 2.68, 2.55, 2.47, 2.5, 2.3, 1.89, 1.4, 1.2},
                                            {0.5, 0.5, 0.6, 1.5, 0.6, 0.5, 0.5, 0.5, 0.5, 0.5},
                                            {8.0, 8.0, 6.0, 4.0, 3.0, 2.5, 2.0, 1.5, 1.0, 0.6}};
-    const double lengths[2] = {1104.0, 3313.0};
+    // The shortest and longest lines' delays, in samples at 48 kHz.
+    const double lengths[2] = {1104.0 * rate / 48000.0, 3313.0 * rate / 48000.0};
     double worst = 0.0;
     double sum = 0.0;
     int count = 0;
@@ -56,14 +59,14 @@ static void TestFit(void)
             double targets[MAUD_OCTAVES];
             for (int m = 0; m < MAUD_OCTAVES; ++m)
             {
-                targets[m] = shape[m] * lengths[l] / 48000.0;
+                targets[m] = shape[m] * lengths[l] / rate;
             }
             maudBiquad filters[MAUD_OCTAVE_FILTERS];
             float gain = 0.0f;
             maudDesignOctaveEq(&setup, solve, targets, filters, &gain);
-            for (int m = 0; m < MAUD_OCTAVES; ++m)
+            for (int m = 0; m < octaves; ++m)
             {
-                double w = 2.0 * PI * maudOctaveCentre(m) / 48000.0;
+                double w = 2.0 * PI * maudOctaveCentre(m) / rate;
                 double got = 20.0 * log10((double)gain);
                 for (int f = 0; f < MAUD_OCTAVE_FILTERS; ++f)
                 {
@@ -77,7 +80,7 @@ static void TestFit(void)
             }
         }
     }
-    printf("time at the centres: worst %.2f %%, mean %.2f %%\n", 100.0 * worst,
+    printf("%.0f Hz, time at the centres: worst %.2f %%, mean %.2f %%\n", rate, 100.0 * worst,
            100.0 * sum / count);
     CHECK(worst < 0.03, "every octave's time");
     CHECK(sum / count < 0.007, "on average");
@@ -85,6 +88,10 @@ static void TestFit(void)
 
 int main(void)
 {
-    TestFit();
+    TestFit(48000.0, 10);
+    TestFit(32000.0, 9);
+    TestFit(22050.0, 9);
+    TestFit(16000.0, 8);
+    TestFit(8000.0, 7);
     return s_failures == 0 ? 0 : 1;
 }
