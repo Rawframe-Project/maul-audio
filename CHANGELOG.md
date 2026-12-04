@@ -37,7 +37,8 @@ may change the API, the ABI and every file format.
     - the binaural effect and the binaural decoder are 1.4 to 1.7 times as fast ([#427](https://github.com/Rawframe-Project/maul-audio/pull/427));
     - a source into the ambisonic bed is 4 times as fast and the speaker panner 2.2 times ([#426](https://github.com/Rawframe-Project/maul-audio/pull/426));
     - the reverb is 1.9 times as fast ([#428](https://github.com/Rawframe-Project/maul-audio/pull/428));
-    - on CPUs that also run AVX-512F, the binaural effect and the binaural decoder are another 1.4 to 1.5 times as fast, and a binaural source whose gain holds from one call to the next skips its gain ramp ([#439](https://github.com/Rawframe-Project/maul-audio/pull/439)).
+    - on CPUs that also run AVX-512F, the binaural effect is another 1.3 to 1.5 times as fast, and the binaural decoder, which runs the same filter, gains too ([#439](https://github.com/Rawframe-Project/maul-audio/pull/439)).
+  - On every CPU, a binaural source whose gain holds from one call to the next scales by it in place of a ramp, with the same bits ([#439](https://github.com/Rawframe-Project/maul-audio/pull/439)).
   - The noise suppressor is about 3.5 times as fast at 48 kHz mono, and the echo canceller about 1.3 times ([#419](https://github.com/Rawframe-Project/maul-audio/pull/419), [#421](https://github.com/Rawframe-Project/maul-audio/pull/421), [#424](https://github.com/Rawframe-Project/maul-audio/pull/424), [#429](https://github.com/Rawframe-Project/maul-audio/pull/429)).
 
 ### Fixed
