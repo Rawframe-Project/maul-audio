@@ -49,9 +49,9 @@ Recorded on an AMD Ryzen 9 9950X, Ubuntu 24.04 under WSL 2, clang 20, Release. T
 |---|---|---|---|
 | Device path, PulseAudio | 94.8 us (0.95 %) | miniaudio 170.2 us (1.70 %) | 0.56 |
 | Device path, PipeWire | 93.0 us (0.93 %) | none | |
-| Binaural source, still | 2.88 us, 107 instr/frame | Steam Audio, nearest: 2.01 us, 114 | 1.43 |
-| Binaural source, moving | 4.07 us, 152 | Steam Audio, bilinear: 4.19 us, 238 | 0.97 |
-| Binaural source, moving, with the near field | 6.50 us, 184 | (Steam Audio has none) | |
+| Binaural source, still | 1.70 us, 96 instr/frame | Steam Audio, nearest: 1.90 us, 114 | 0.90 |
+| Binaural source, moving | 2.78 us, 142 | Steam Audio, bilinear: 4.04 us, 238 | 0.69 |
+| Binaural source, moving, with the near field | 4.58 us, 173 | (Steam Audio has none) | |
 | A source into the third-order bed | 0.459 us, 30 | Steam Audio: 0.593 us, 35; Resonance Audio, a source's share: 1.75 us, 82 | 0.77; 0.26 |
 | The third-order bed decoded binaurally | 29.7 us, 1,054 | Steam Audio: 36.3 us, 1,840; Resonance Audio, its bed's share: 75.4 us, 4,229 | 0.82; 0.39 |
 | A reverb | 19.3 us, 771 | Steam Audio, parametric: 25.4 us, 907; Resonance Audio's room effects: 41.5 us, 1,890 | 0.76; 0.47 |
@@ -62,7 +62,7 @@ Recorded on an AMD Ryzen 9 9950X, Ubuntu 24.04 under WSL 2, clang 20, Release. T
 
 Resonance Audio's shares come from its pipeline with 1 and 16 moving sources: a source's share is the difference over 15 sources, its bed's the rest. Its room effects are the difference its reverb and early reflections make to one source. SpeexDSP's echo canceller is a single adaptive filter without WebRTC's or maul-audio's delay estimation and residual suppression, so it is listed but not a target.
 
-Instruction counts are not cycles: Steam Audio's AVX-512 instructions each do sixteen floats' work where maul-audio's SSE2 ones do four (eight in its FFT, ramp mixes, FIR and reverb on an AVX2 CPU), and the 9950X runs both at about the same rate. Part of every gap to Steam Audio is that width.
+Instruction counts are not cycles: Steam Audio's AVX-512 instructions each do sixteen floats' work where maul-audio's SSE2 ones do four (eight in its FFT, ramp mixes, FIR and reverb on an AVX2 CPU, sixteen in its FIR on an AVX-512 CPU), and the 9950X runs both at about the same rate. Part of every gap to Steam Audio is that width. Callgrind runs no AVX-512, so the binaural rows' counts are those of the AVX2 FIR, while their times are the AVX-512 one's.
 
 ## Targets
 
@@ -71,7 +71,7 @@ maul-audio aims to be no slower than the fastest rival doing the same work on th
 | Target | Met | Issue |
 |---|---|---|
 | The device path no slower than miniaudio's on the same server | Yes (0.56) | |
-| A binaural source no slower than Steam Audio's (still: nearest, moving: bilinear) | Moving yes (0.97), still no (1.43) | #411 |
+| A binaural source no slower than Steam Audio's (still: nearest, moving: bilinear) | Yes (0.90, 0.69) | #411 |
 | A source into the bed no slower than Steam Audio's | Yes (0.77) | #412 |
 | The bed decoded no slower than Steam Audio's | Yes (0.82) | #413 |
 | A reverb no slower than Steam Audio's parametric one | Yes (0.76) | #414 |
