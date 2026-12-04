@@ -1382,6 +1382,38 @@ static bool StaysBelow(const Blocks* blocks, uint32_t thousandths)
     return atomic_load(&blocks->peak) < thousandths;
 }
 
+// A loopback's clock gives the time the device plays each frame, the
+// time the output stream playing them gives: the start of a tone falls
+// at the same moment by both. PipeWire's PulseAudio server leaves its
+// graph's quantum, 5.3 ms at these streams' period, out of each
+// direction's latency, so the two may part by twice that.
+static void TestLoopbackClock(maudContext* context)
+{
+    static LoopbackOnset onset;
+    maudStreamDef def = maudDefaultStreamDef();
+    def.device = FindByKey(context, maud_directionOutput, "maud-test-sink");
+    def.callback = LoopbackOnsetPlay;
+    def.user = &onset;
+    maudStreamId tone = {0, 0};
+    CHECK(maudCreateStream(context, &def, &tone) == maud_success,
+          "an output for the loopback's clock");
+    // The tone starts half a second in, once both clocks run.
+    maudStreamFormat format = {0};
+    CHECK(maudStream_GetFormat(context, tone, &format) == maud_success, "its format");
+    onset.toneFrom = format.sampleRate / 2;
+    def.direction = maud_directionLoopback;
+    def.callback = LoopbackOnsetHear;
+    maudStreamId loop = {0, 0};
+    CHECK(maudCreateStream(context, &def, &loop) == maud_success, "a loopback beside it");
+    bool heard = false;
+    int64_t offset = 0;
+    CHECK(LoopbackClockOffset(context, tone, loop, &onset, Pause, &heard, &offset),
+          "both clocks run");
+    CHECK(heard, "the loopback hears the tone");
+    CHECK(heard && offset > -15000000 && offset < 15000000,
+          "the loopback's clock places the tone's start within 15 ms of the output's");
+}
+
 // A loopback stream records what a sink plays, from its monitor:
 // silence while nothing plays there, the tone a stream plays once one
 // does. One on the default follows the default sink, which the server
@@ -1556,6 +1588,7 @@ int main(int argc, char** argv)
     RUN(TestUnderrun(context));
     RUN(TestExclusiveRefused(context));
     RUN(TestInputStream(context));
+    RUN(TestLoopbackClock(context));
     RUN(TestDuplexConverted(context));
     RUN(TestPinnedStream(context));
     RUN(TestLongNamePinned());

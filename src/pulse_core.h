@@ -76,6 +76,9 @@ typedef struct maudPulseStream
     atomic_bool lost;
     bool threadRunning;
     bool used;
+    // Whether the server reads a playback stream's target length ahead
+    // of what its latency counts, as PipeWire's does.
+    bool readsAhead;
 } maudPulseStream;
 
 struct maudPulse
@@ -99,6 +102,8 @@ struct maudPulse
     size_t bytes;
     // Whether libpulse's port structures have their type: 14.0 or later.
     bool portTypes;
+    // Whether the server is PipeWire's, by the name it gives.
+    bool onPipewire;
 };
 
 // The monotonic clock in nanoseconds.
