@@ -133,7 +133,7 @@ static void TestDirect(void)
     CHECK(maudCreateDirectEffect(&def, nullptr) == maud_errorInvalid, "nowhere to put it");
     maudDirectEffectDef bad[6] = {def, def, def, def, def, def};
     bad[0].cookie = 0;
-    bad[1].sampleRate = 31999;
+    bad[1].sampleRate = 7999;
     bad[2].sampleRate = 384001;
     bad[3].airAbsorption[1] = -0.001f;
     bad[4].airAbsorption[2] = INFINITY;
@@ -152,8 +152,8 @@ static void TestDirect(void)
     }
     CHECK(refused, "a cookie, rate, air or allocator out of range");
     maudDirectEffectDef edge = def;
-    edge.sampleRate = 32000;
-    CHECK(maudCreateDirectEffect(&edge, &e) == maud_success, "32 kHz taken");
+    edge.sampleRate = 8000;
+    CHECK(maudCreateDirectEffect(&edge, &e) == maud_success, "8 kHz taken");
     maudDestroyDirectEffect(e);
     edge.sampleRate = 384000;
     CHECK(maudCreateDirectEffect(&edge, &e) == maud_success, "384 kHz taken");
