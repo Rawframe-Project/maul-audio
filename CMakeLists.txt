@@ -738,12 +738,9 @@ if(MAUL_AUDIO_BUILD_TESTS AND MAUL_AUDIO_DEVICE)
     endif()
     if(MAUL_AUDIO_AAUDIO)
         maul_add_test(aaudio THREADS)
-        # The output stream's rate, which read fast once when the
-        # emulator's audio caught up after a stall of its own (#251):
-        # quarantined, so it runs at night, and left out of aaudio.
+        # The output stream's rate, a run of its own, left out of aaudio.
         add_test(NAME aaudio_rate COMMAND test_aaudio rate)
         set_tests_properties(aaudio_rate PROPERTIES LABELS aaudio)
-        maul_quarantine(aaudio_rate)
     endif()
     # The Java half, as an application in the emulator, built by
     # tools/build_android_app.sh without Gradle and run by
