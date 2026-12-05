@@ -62,9 +62,9 @@
 #endif
 #include "test_wait.h"
 
-// The xruns every node of the fixture's graph has counted, summed;
-// false where there is no fixture or the count cannot be read. It takes
-// about a second.
+// The xruns every node of the fixture's graph has counted, and the
+// cycles its driver did not finish, summed; false where there is no
+// fixture or the count cannot be read. It takes about a second.
 #if defined(STALL_FIXTURE)
 static bool GraphXruns(unsigned long long* count)
 {
