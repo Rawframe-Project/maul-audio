@@ -448,7 +448,11 @@ static void OnCheckState(pa_context* context, void* user)
     pa_context_state_t state = pulse->api.contextGetState(context);
     if (state == PA_CONTEXT_READY)
     {
-        Ask(pulse, pulse->api.contextGetServerInfo(context, OnCheckServer, pulse));
+        // Ready, the server has bound the metadata for the check: one
+        // whose question could not be asked has nothing more to wait for.
+        pa_operation* asked = pulse->api.contextGetServerInfo(context, OnCheckServer, pulse);
+        pulse->check.answered = asked == nullptr;
+        Ask(pulse, asked);
     }
     else if (state == PA_CONTEXT_FAILED || state == PA_CONTEXT_TERMINATED)
     {
