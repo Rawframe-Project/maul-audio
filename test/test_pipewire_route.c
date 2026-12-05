@@ -191,10 +191,10 @@ static void TestApply(void)
     maudPipewireTakeRoute(&other, SPA_PARAM_Route,
                           BuildRoute(buffer, sizeof(buffer), SPA_DIRECTION_OUTPUT, 3, "speaker"));
     CHECK(FormOf(context, device) == maud_formHeadphones, "another card's route leaves it");
-    maudPipewireRemoveCard(&pipewire, 41);
-    CHECK(s_destroyed == 0 && card.used, "an unknown card is not forgotten");
-    maudPipewireRemoveCard(&pipewire, 40);
-    CHECK(s_destroyed == 1 && !card.used && FormOf(context, device) == maud_formSpeakers,
+    CHECK(!maudPipewireRemoveCard(&pipewire, 41) && s_destroyed == 0 && card.used,
+          "an unknown card is not forgotten");
+    CHECK(maudPipewireRemoveCard(&pipewire, 40) && s_destroyed == 1 && !card.used &&
+              FormOf(context, device) == maud_formSpeakers,
           "a card that goes leaves its node's own form factor");
     CHECK(maudDestroyContext(context) == maud_success, "destroyed");
 }
@@ -293,8 +293,7 @@ static void TestAdd(void)
     CHECK(s_binds == 1 && cards[0].globalId == 50 && cards[1].globalId == 51,
           "a full table keeps no card");
     int destroyed = s_destroyed;
-    maudPipewireRemoveCard(&pipewire, 51);
-    CHECK(s_destroyed == destroyed + 1 && !cards[1].used &&
+    CHECK(maudPipewireRemoveCard(&pipewire, 51) && s_destroyed == destroyed + 1 && !cards[1].used &&
               FormOf(context, device) == maud_formSpeakers,
           "the card goes");
     s_bindFails = true;
