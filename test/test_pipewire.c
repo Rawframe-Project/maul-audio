@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 // The global id of the default metadata the helper bound, for the report
 // of a default that never arrives; written on the helper's loop thread.
@@ -605,6 +606,98 @@ static void TestSessionManagerRestart(maudContext* context, Helper* helper)
     maudDeviceId removed = plugged;
     CHECK(WaitFor(context, maud_notifyDeviceRemoved, nullptr, &removed), "unplugged");
     ResetDefaults(context, helper);
+}
+
+// The monotonic clock, in nanoseconds.
+static int64_t NowNs(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (int64_t)now.tv_sec * 1000000000 + now.tv_nsec;
+}
+
+// Freezes the default metadata as PipeWire before 1.6.9 does when a
+// client that bound it goes before the session manager answered the
+// binding: the session manager is stopped, a pw-metadata binds and is
+// killed, and the session manager goes on. From then on, no client
+// bound to the metadata hears a change of it until it binds again
+// (docs/internals/backends.md); with a later PipeWire they all hear
+// every change, and the checks that follow hold just the same.
+static void FreezeDefaults(void)
+{
+    CHECK(DriveDaemon("signal", "wireplumber STOP"), "the session manager stops");
+    // hygiene: the binder is killed while the session manager cannot answer it
+    int status = system("timeout 2 pw-metadata -n default 0 >/dev/null 2>&1");
+    (void)status;
+    CHECK(DriveDaemon("signal", "wireplumber CONT"), "the session manager goes on");
+}
+
+// Plugs a null sink in, or the one it plugged out again.
+static void ToggleChurnSink(Helper* helper, struct pw_proxy** node)
+{
+    pw_thread_loop_lock(helper->loop);
+    if (*node != nullptr)
+    {
+        pw_proxy_destroy(*node);
+        *node = nullptr;
+    }
+    else
+    {
+        struct pw_properties* props = pw_properties_new(
+            "factory.name", "support.null-audio-sink", "node.name", "maud-test-churn",
+            "media.class", "Audio/Sink", "audio.position", "[FL FR]", nullptr);
+        *node = pw_core_create_object(helper->core, "adapter", PW_TYPE_INTERFACE_Node,
+                                      PW_VERSION_NODE, &props->dict, 0);
+        pw_properties_free(props);
+    }
+    pw_thread_loop_unlock(helper->loop);
+}
+
+// The bound on following a default the context never heard while the
+// devices keep changing: the backend binds the metadata again 5 s after
+// the first change at most, and the margin covers a loaded machine.
+#define UNHEARD_DEFAULT_MS 9000
+
+// A change of the default the context never heard is read again once the
+// devices change: the session manager makes a sink plugged in the
+// default, and the context follows it after the devices stay unchanged
+// for a second. Then the default goes back while a sink is plugged in
+// and out every quarter second, so the devices never stay unchanged that
+// long: the context follows within the bound all the same.
+static void TestUnheardDefault(maudContext* context, Helper* helper)
+{
+    if (!HaveDaemon())
+    {
+        return;
+    }
+    ResetDefaults(context, helper);
+    maudDeviceId sink = {0, 0};
+    CHECK(FindByKey(context, maud_directionOutput, "maud-test-sink", &sink), "the test sink");
+    FreezeDefaults();
+    SetDefaultKey(helper, "default.configured.audio.sink", "maud-test-hotplug");
+    maudDeviceId plugged = {0, 0};
+    int64_t start = NowNs();
+    PlugSink(helper);
+    CHECK(WaitFor(context, maud_notifyDeviceAdded, "maud-test-hotplug", &plugged), "plugged in");
+    CHECK(WaitForDefault(context, plugged), "the context follows the default it never heard");
+    printf("followed the plugged sink after %lld ms\n", (long long)((NowNs() - start) / 1000000));
+    SetDefaultKey(helper, "default.configured.audio.sink", "maud-test-sink");
+    struct pw_proxy* churn = nullptr;
+    int polls = 0;
+    start = NowNs();
+    POLL_UNTIL(UNHEARD_DEFAULT_MS, "the default while the devices keep changing",
+               (Drain(context), ++polls % 25 == 1 ? ToggleChurnSink(helper, &churn) : (void)0),
+               IsDefault(context, sink));
+    CHECK(IsDefault(context, sink), "and follows it back while the devices keep changing");
+    printf("followed it back after %lld ms, the devices changing all along\n",
+           (long long)((NowNs() - start) / 1000000));
+    if (churn != nullptr)
+    {
+        ToggleChurnSink(helper, &churn);
+    }
+    UnplugSink(helper);
+    maudDeviceId removed = plugged;
+    CHECK(WaitFor(context, maud_notifyDeviceRemoved, nullptr, &removed), "unplugged");
 }
 
 // The input blocks a trace keeps: 256 periods of 256 frames at 48 kHz,
@@ -1517,6 +1610,8 @@ int main(int argc, char** argv)
         // sink that played before (TestSessionManagerRestart).
         if (helped && s_defaultsOnly)
         {
+            // Before the restart, whose new metadata no client froze.
+            TestUnheardDefault(context, &helper);
             TestSessionManagerRestart(context, &helper);
         }
         StopHelper(&helper);

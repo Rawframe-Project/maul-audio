@@ -227,36 +227,59 @@ static void RemoveNode(maudPipewire* pipewire, maudPipewireNode* node)
     *node = (maudPipewireNode){0};
 }
 
+// Reads one property of the default metadata into names, one per
+// direction. Whether it named a default.
+MAUD_NODISCARD static bool ReadDefault(const maudPipewire* pipewire, char* const names[2],
+                                       uint32_t subject, const char* key, const char* value)
+{
+    if (subject != PW_ID_CORE || key == nullptr)
+    {
+        return false;
+    }
+    if (spa_streq(key, "default.audio.sink"))
+    {
+        maudPipewireParseDefaultName(value, names[maud_directionOutput], pipewire->nameBytes);
+        return true;
+    }
+    if (spa_streq(key, "default.audio.source"))
+    {
+        maudPipewireParseDefaultName(value, names[maud_directionInput], pipewire->nameBytes);
+        return true;
+    }
+    return false;
+}
+
 static int OnMetadataProperty(void* data, uint32_t subject, const char* key, const char* type,
                               const char* value)
 {
     (void)type;
     maudPipewire* pipewire = data;
-    if (subject != PW_ID_CORE || key == nullptr)
+    if (ReadDefault(pipewire, pipewire->defaultNames, subject, key, value))
     {
-        return 0;
+        ResolveDefaults(pipewire);
     }
-    if (spa_streq(key, "default.audio.sink"))
-    {
-        maudPipewireParseDefaultName(value, pipewire->defaultNames[maud_directionOutput],
-                                     pipewire->nameBytes);
-    }
-    else if (spa_streq(key, "default.audio.source"))
-    {
-        maudPipewireParseDefaultName(value, pipewire->defaultNames[maud_directionInput],
-                                     pipewire->nameBytes);
-    }
-    else
-    {
-        return 0;
-    }
-    ResolveDefaults(pipewire);
     return 0;
 }
 
 static const struct pw_metadata_events s_metadataEvents = {
     .version = PW_VERSION_METADATA_EVENTS,
     .property = OnMetadataProperty,
+};
+
+// A fresh binding's properties, its replay of every one first: kept
+// apart until the binding replaces the old one.
+static int OnFreshProperty(void* data, uint32_t subject, const char* key, const char* type,
+                           const char* value)
+{
+    (void)type;
+    maudPipewire* pipewire = data;
+    (void)ReadDefault(pipewire, pipewire->freshNames, subject, key, value);
+    return 0;
+}
+
+static const struct pw_metadata_events s_freshEvents = {
+    .version = PW_VERSION_METADATA_EVENTS,
+    .property = OnFreshProperty,
 };
 
 // Gives every device the graph's rate and lets native streams follow
@@ -346,6 +369,94 @@ static void BindDefaults(maudPipewire* pipewire, uint32_t globalId)
         pw_metadata_add_listener((struct pw_metadata*)defaults->metadata, &defaults->listener,
                                  &s_metadataEvents, pipewire);
     }
+    // A new binding reads every default: none is due until the devices
+    // change again.
+    defaults->changedAt = 0;
+    defaults->firstChangeAt = 0;
+}
+
+void maudPipewireDevicesChanged(maudPipewire* pipewire)
+{
+    maudPipewireDefaults* defaults = &pipewire->defaults;
+    if (defaults->metadata == nullptr)
+    {
+        return;
+    }
+    defaults->changedAt = maudPipewireNow();
+    if (defaults->firstChangeAt == 0)
+    {
+        defaults->firstChangeAt = defaults->changedAt;
+    }
+}
+
+static void DropFresh(maudPipewire* pipewire)
+{
+    maudPipewireDefaults* defaults = &pipewire->defaults;
+    if (defaults->fresh != nullptr)
+    {
+        spa_hook_remove(&defaults->freshListener);
+        pipewire->api.proxyDestroy(defaults->fresh);
+        defaults->fresh = nullptr;
+    }
+}
+
+// Binds the default metadata again, and asks for the round trip whose
+// answer comes after the binding's replay of every property.
+static void BindFresh(maudPipewire* pipewire)
+{
+    maudPipewireDefaults* defaults = &pipewire->defaults;
+    defaults->changedAt = 0;
+    defaults->firstChangeAt = 0;
+    defaults->fresh = pw_registry_bind(pipewire->connection.registry, defaults->global,
+                                       PW_TYPE_INTERFACE_Metadata, PW_VERSION_METADATA, 0);
+    if (defaults->fresh == nullptr)
+    {
+        return;
+    }
+    memset(pipewire->freshNames[0], 0, 2 * pipewire->nameBytes);
+    pw_metadata_add_listener((struct pw_metadata*)defaults->fresh, &defaults->freshListener,
+                             &s_freshEvents, pipewire);
+    defaults->freshRead = false;
+    defaults->freshSync = pw_core_sync(pipewire->connection.core, PW_ID_CORE, 0);
+}
+
+// The fresh binding has read every property: it replaces the old one,
+// and its defaults are the defaults.
+static void TakeFresh(maudPipewire* pipewire)
+{
+    maudPipewireDefaults* defaults = &pipewire->defaults;
+    spa_hook_remove(&defaults->listener);
+    pipewire->api.proxyDestroy(defaults->metadata);
+    spa_hook_remove(&defaults->freshListener);
+    defaults->metadata = defaults->fresh;
+    defaults->fresh = nullptr;
+    pw_metadata_add_listener((struct pw_metadata*)defaults->metadata, &defaults->listener,
+                             &s_metadataEvents, pipewire);
+    memcpy(pipewire->defaultNames[0], pipewire->freshNames[0], 2 * pipewire->nameBytes);
+    ResolveDefaults(pipewire);
+}
+
+// Binds the default metadata again once the devices changed and then
+// stayed unchanged long enough (or changed on for too long), and takes
+// the fresh binding once it has read every default.
+static void FollowDefaults(maudPipewire* pipewire)
+{
+    maudPipewireDefaults* defaults = &pipewire->defaults;
+    if (defaults->fresh != nullptr)
+    {
+        if (defaults->freshRead)
+        {
+            TakeFresh(pipewire);
+        }
+        return;
+    }
+    int64_t now = maudPipewireNow();
+    if (defaults->metadata != nullptr && defaults->changedAt != 0 &&
+        (now >= defaults->changedAt + MAUD_PIPEWIRE_QUIET_NS ||
+         now >= defaults->firstChangeAt + MAUD_PIPEWIRE_STALE_NS))
+    {
+        BindFresh(pipewire);
+    }
 }
 
 // Lets go of a metadata whose global went, as the default metadata does
@@ -358,6 +469,9 @@ MAUD_NODISCARD static bool UnbindRemovedMetadata(maudPipewire* pipewire, uint32_
     struct spa_hook* listener = nullptr;
     if (pipewire->defaults.metadata != nullptr && pipewire->defaults.global == id)
     {
+        DropFresh(pipewire);
+        pipewire->defaults.changedAt = 0;
+        pipewire->defaults.firstChangeAt = 0;
         metadata = &pipewire->defaults.metadata;
         listener = &pipewire->defaults.listener;
     }
@@ -392,16 +506,19 @@ static void OnGlobal(void* data, uint32_t id, uint32_t permissions, const char* 
         if (spa_streq(mediaClass, "Audio/Sink"))
         {
             AddNode(pipewire, id, maud_directionOutput);
+            maudPipewireDevicesChanged(pipewire);
         }
         else if (mediaClass != nullptr && spa_strstartswith(mediaClass, "Audio/Source"))
         {
             AddNode(pipewire, id, maud_directionInput);
+            maudPipewireDevicesChanged(pipewire);
         }
     }
     else if (spa_streq(type, PW_TYPE_INTERFACE_Device) &&
              spa_streq(spa_dict_lookup(props, PW_KEY_MEDIA_CLASS), "Audio/Device"))
     {
         maudPipewireAddCard(pipewire, id);
+        maudPipewireDevicesChanged(pipewire);
     }
     else if (spa_streq(type, PW_TYPE_INTERFACE_Metadata))
     {
@@ -428,10 +545,11 @@ static void OnGlobalRemove(void* data, uint32_t id)
     if (node != nullptr)
     {
         RemoveNode(pipewire, node);
+        maudPipewireDevicesChanged(pipewire);
     }
-    else
+    else if (maudPipewireRemoveCard(pipewire, id))
     {
-        maudPipewireRemoveCard(pipewire, id);
+        maudPipewireDevicesChanged(pipewire);
     }
 }
 
@@ -447,6 +565,7 @@ static const struct pw_registry_events s_registryEvents = {
 static void DropCore(maudPipewire* pipewire)
 {
     maudPipewireConnection* connection = &pipewire->connection;
+    DropFresh(pipewire);
     if (pipewire->defaults.metadata != nullptr)
     {
         spa_hook_remove(&pipewire->defaults.listener);
@@ -536,6 +655,11 @@ static void OnCoreDone(void* data, uint32_t id, int seq)
     if (id == PW_ID_CORE && seq == pipewire->connection.pendingSync)
     {
         pipewire->connection.synced = true;
+    }
+    if (id == PW_ID_CORE && pipewire->defaults.fresh != nullptr &&
+        seq == pipewire->defaults.freshSync)
+    {
+        pipewire->defaults.freshRead = true;
     }
 }
 
@@ -669,7 +793,7 @@ static maudResult OpenContext(maudContext* context)
     size_t entries =
         maudLayoutAdd(&layout, streams, sizeof(maudPipewireStream), alignof(maudPipewireStream));
     size_t nameBytes = maudPipewireDefaultNameBytes(context->def.limits.deviceTextBytes);
-    size_t names = maudLayoutAdd(&layout, 2, nameBytes, 1);
+    size_t names = maudLayoutAdd(&layout, 4, nameBytes, 1);
     unsigned char* block = layout.overflow
                                ? nullptr
                                : maudContextAllocate(context, layout.size, alignof(maudPipewire));
@@ -685,6 +809,7 @@ static maudResult OpenContext(maudContext* context)
         .cards = (maudPipewireCard*)(block + cards),
         .streams = (maudPipewireStream*)(block + entries),
         .defaultNames = {(char*)block + names, (char*)block + names + nameBytes},
+        .freshNames = {(char*)block + names + 2 * nameBytes, (char*)block + names + 3 * nameBytes},
         .nameBytes = nameBytes,
         .clock = {.graphRate = MAUD_PIPEWIRE_FALLBACK_RATE},
         .nodeCapacity = capacity,
@@ -694,7 +819,7 @@ static maudResult OpenContext(maudContext* context)
     memset(pipewire->nodes, 0, (size_t)capacity * sizeof(maudPipewireNode));
     memset(pipewire->cards, 0, (size_t)capacity * sizeof(maudPipewireCard));
     memset(pipewire->streams, 0, (size_t)streams * sizeof(maudPipewireStream));
-    memset(pipewire->defaultNames[0], 0, 2 * nameBytes);
+    memset(pipewire->defaultNames[0], 0, 4 * nameBytes);
     context->native = pipewire;
     if (!maudLoadPipewire(&pipewire->api))
     {
@@ -710,6 +835,10 @@ static maudResult OpenContext(maudContext* context)
         Release(context, pipewire);
         return maud_errorUnsupported;
     }
+    // The listing's devices came with the binding that read every
+    // default.
+    pipewire->defaults.changedAt = 0;
+    pipewire->defaults.firstChangeAt = 0;
     return maud_success;
 }
 
@@ -784,6 +913,10 @@ static void Pump(maudContext* context)
         LoseConnection(pipewire);
     }
     FollowListing(pipewire);
+    if (!connection->lost && connection->core != nullptr)
+    {
+        FollowDefaults(pipewire);
+    }
     // Without a core, a started stream waits for the platform, one
     // started meanwhile too.
     if (!connection->lost)
