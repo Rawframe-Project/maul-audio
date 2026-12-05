@@ -5,6 +5,18 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every file format.
 
+## [0.10.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.9.0...v0.10.0) (2026-12-05)
+
+0.10.0 lets the direct effect run at any rate from 8 kHz up, where it needed 32 kHz at least, so air absorption, occlusion and directivity work at a mixer's rate, a browser's included. From 32 kHz up it filters exactly as before. It also fixes a data race on a stream's rate when the stream follows the default to a device at another rate. Rebuild against it: a def made with 0.9.0's headers carries 0.9.0's version, which the library refuses.
+
+### Added
+
+- The direct effect takes rates from 8,000 Hz, where it took 32,000 Hz at least; 384,000 Hz stays the top. Each band ends at 0.45 of the rate. Below 25,142 Hz the band above 8 kHz does not fit under that limit: the middle band reaches up to it, and the high band's air absorption, transmission and directivity are ignored: they neither shape the sound nor set the overall gain. Each band the rate holds reaches its level within 0.05 dB from 8 to 32 kHz. Who hears it: a host whose mixer runs below 32 kHz, which now gets a direct effect where creating one failed ([#449](https://github.com/Rawframe-Project/maul-audio/pull/449)).
+
+### Fixed
+
+- On PulseAudio, PipeWire, ALSA and WASAPI, a stream following the default to a device at another rate read its rate on its own thread while the host's thread changed it, a data race that ThreadSanitizer reports. The stream's clock and xrun count now read the rate the render loaded. The samples were never affected, and the clock and the xrun count read the same rate as before ([#447](https://github.com/Rawframe-Project/maul-audio/pull/447)).
+
 ## [0.9.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.8.0...v0.9.0) (2026-12-04)
 
 0.9.0 lets the reverb run at any rate from 8 kHz up, where it needed 44.1 kHz at least, so it can share a mixer's rate, a browser's included. From 44.1 kHz up it designs the same filters as before. Rebuild against it: a def made with 0.8.0's headers carries 0.8.0's version, which the library refuses.
