@@ -345,6 +345,14 @@ static const struct pw_metadata_events s_settingsEvents = {
     .property = OnSettingsProperty,
 };
 
+// Asks the round trip whose answer says the metadata just bound was
+// answered by its owner (maudPipewireConnection's boundSync).
+static void AskBound(maudPipewireConnection* connection)
+{
+    connection->boundSync = pw_core_sync(connection->core, PW_ID_CORE, 0);
+    connection->boundUnanswered = true;
+}
+
 static void BindSettings(maudPipewire* pipewire, uint32_t globalId)
 {
     maudPipewireClock* clock = &pipewire->clock;
@@ -355,6 +363,7 @@ static void BindSettings(maudPipewire* pipewire, uint32_t globalId)
         clock->global = globalId;
         pw_metadata_add_listener((struct pw_metadata*)clock->metadata, &clock->listener,
                                  &s_settingsEvents, pipewire);
+        AskBound(&pipewire->connection);
     }
 }
 
@@ -368,6 +377,7 @@ static void BindDefaults(maudPipewire* pipewire, uint32_t globalId)
         defaults->global = globalId;
         pw_metadata_add_listener((struct pw_metadata*)defaults->metadata, &defaults->listener,
                                  &s_metadataEvents, pipewire);
+        AskBound(&pipewire->connection);
     }
     // A new binding reads every default: none is due until the devices
     // change again.
@@ -416,8 +426,7 @@ static void BindFresh(maudPipewire* pipewire)
     memset(pipewire->freshNames[0], 0, 2 * pipewire->nameBytes);
     pw_metadata_add_listener((struct pw_metadata*)defaults->fresh, &defaults->freshListener,
                              &s_freshEvents, pipewire);
-    defaults->freshRead = false;
-    defaults->freshSync = pw_core_sync(pipewire->connection.core, PW_ID_CORE, 0);
+    AskBound(&pipewire->connection);
 }
 
 // The fresh binding has read every property: it replaces the old one,
@@ -444,7 +453,7 @@ static void FollowDefaults(maudPipewire* pipewire)
     maudPipewireDefaults* defaults = &pipewire->defaults;
     if (defaults->fresh != nullptr)
     {
-        if (defaults->freshRead)
+        if (!pipewire->connection.boundUnanswered)
         {
             TakeFresh(pipewire);
         }
@@ -580,6 +589,7 @@ static void DropCore(maudPipewire* pipewire)
     pipewire->defaultNames[0][0] = '\0';
     pipewire->defaultNames[1][0] = '\0';
     pipewire->clock.metadata = nullptr;
+    connection->boundUnanswered = false;
     if (connection->registry != nullptr)
     {
         spa_hook_remove(&connection->registryListener);
@@ -656,10 +666,9 @@ static void OnCoreDone(void* data, uint32_t id, int seq)
     {
         pipewire->connection.synced = true;
     }
-    if (id == PW_ID_CORE && pipewire->defaults.fresh != nullptr &&
-        seq == pipewire->defaults.freshSync)
+    if (id == PW_ID_CORE && seq == pipewire->connection.boundSync)
     {
-        pipewire->defaults.freshRead = true;
+        pipewire->connection.boundUnanswered = false;
     }
 }
 
@@ -708,10 +717,15 @@ bool maudPipewireRoundtrip(maudPipewire* pipewire, int64_t deadline)
     return connection->synced && !connection->lost;
 }
 
-// Releases the connection's parts in the reverse order of creation.
+// Releases the connection's parts in the reverse order of creation, once
+// the metadata bound last was answered (AskBound) or the deadline passed.
 static void Disconnect(maudPipewire* pipewire)
 {
     maudPipewireConnection* connection = &pipewire->connection;
+    if (connection->core != nullptr && !connection->lost && connection->boundUnanswered)
+    {
+        (void)maudPipewireRoundtrip(pipewire, maudPipewireNow() + MAUD_PIPEWIRE_DEADLINE_NS);
+    }
     for (uint32_t i = 0; i < pipewire->nodeCapacity; ++i)
     {
         maudPipewireNode* node = &pipewire->nodes[i];

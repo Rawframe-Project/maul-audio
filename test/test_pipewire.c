@@ -18,6 +18,7 @@
 #include <math.h>
 #include <pipewire/extensions/metadata.h>
 #include <pipewire/pipewire.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -614,6 +615,74 @@ static int64_t NowNs(void)
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
     return (int64_t)now.tv_sec * 1000000000 + now.tv_nsec;
+}
+
+// A context to destroy on a thread of its own, and what came of it.
+typedef struct Destroying
+{
+    maudContext* context;
+    maudResult result;
+} Destroying;
+
+static void* DestroyOnThread(void* data)
+{
+    Destroying* destroying = data;
+    destroying->result = maudDestroyContext(destroying->context);
+    return nullptr;
+}
+
+// A context destroyed while its new binding of the default metadata
+// waits on the session manager's answer leaves the metadata to the
+// other clients as it was: before PipeWire 1.6.9, a client that went
+// before that answer froze it for every client. Both contexts bind it
+// again a second after a sink is plugged in, while the session manager
+// is stopped; the other context is destroyed, and only then does the
+// session manager go on. The first context still hears the default
+// change that follows, with no device change to make it bind again.
+static void TestDestroyWhileBinding(maudContext* context, Helper* helper)
+{
+    if (!HaveDaemon())
+    {
+        return;
+    }
+    ResetDefaults(context, helper);
+    maudContextDef def = maudDefaultContextDef();
+    def.backend = maud_backendPipewire;
+    Destroying destroying = {nullptr, maud_success};
+    CHECK(maudCreateContext(&def, &destroying.context) == maud_success, "another context");
+    if (destroying.context == nullptr)
+    {
+        return;
+    }
+    maudDeviceId plugged = {0, 0};
+    maudDeviceId seen = {0, 0};
+    PlugSink(helper);
+    CHECK(WaitFor(context, maud_notifyDeviceAdded, "maud-test-hotplug", &plugged), "plugged in");
+    CHECK(WaitFor(destroying.context, maud_notifyDeviceAdded, "maud-test-hotplug", &seen),
+          "the other context sees it");
+    CHECK(DriveDaemon("signal", "wireplumber STOP"), "the session manager stops");
+    // Past the second after the sink came: both have bound the metadata
+    // again, and nothing answers them.
+    STEP_FOR(1300, (Drain(context), Drain(destroying.context)));
+    pthread_t thread;
+    bool started = pthread_create(&thread, nullptr, DestroyOnThread, &destroying) == 0;
+    CHECK(started, "the other context is destroyed on a thread");
+    CHECK(DriveDaemon("signal", "wireplumber CONT"), "the session manager goes on");
+    if (started)
+    {
+        CHECK(pthread_join(thread, nullptr) == 0 && destroying.result == maud_success,
+              "it is destroyed");
+    }
+    else
+    {
+        CHECK(maudDestroyContext(destroying.context) == maud_success, "it is destroyed");
+    }
+    SetDefaultKey(helper, "default.configured.audio.sink", "maud-test-hotplug");
+    CHECK(WaitForDefault(context, plugged), "the first context hears the default change");
+    SetDefaultKey(helper, "default.configured.audio.sink", "maud-test-sink");
+    UnplugSink(helper);
+    maudDeviceId removed = plugged;
+    CHECK(WaitFor(context, maud_notifyDeviceRemoved, nullptr, &removed), "unplugged");
 }
 
 // Freezes the default metadata as PipeWire before 1.6.9 does when a
@@ -1610,7 +1679,10 @@ int main(int argc, char** argv)
         // sink that played before (TestSessionManagerRestart).
         if (helped && s_defaultsOnly)
         {
-            // Before the restart, whose new metadata no client froze.
+            // Before the restart, whose new metadata no client froze,
+            // and the one that freezes the metadata after the one that
+            // must not.
+            TestDestroyWhileBinding(context, &helper);
             TestUnheardDefault(context, &helper);
             TestSessionManagerRestart(context, &helper);
         }

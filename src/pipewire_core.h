@@ -99,6 +99,13 @@ typedef struct maudPipewireConnection
     // those still unanswered.
     int64_t awayUntil;
     int listing;
+    // The round trip asked after the last binding of a metadata, and
+    // whether it is unanswered: until the metadata's owner has answered
+    // a binding, the daemon holds back every other binding's changes,
+    // and a client that goes before the answer froze them for good
+    // before PipeWire 1.6.9, so the context does not disconnect then.
+    int boundSync;
+    bool boundUnanswered;
 } maudPipewireConnection;
 
 // The default metadata, whose node names go to maudPipewire's
@@ -120,8 +127,6 @@ typedef struct maudPipewireDefaults
     struct spa_hook listener;
     struct pw_proxy* fresh;
     struct spa_hook freshListener;
-    int freshSync;
-    bool freshRead;
     // When the devices last changed, and first since the last binding;
     // zero with no binding due.
     int64_t changedAt;
