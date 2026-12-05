@@ -5,6 +5,15 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every file format.
 
+## [0.10.1](https://github.com/Rawframe-Project/maul-audio/compare/v0.10.0...v0.10.1) (2026-12-05)
+
+0.10.1 makes a context on PipeWire catch up with a change of the default device that it missed. PipeWire can fail to tell a client that a default changed when another program connects at that moment, and before PipeWire 1.6.9 it could stop telling it for good. Rebuild against it: a def made with 0.10.0's headers carries 0.10.0's version, which the library refuses.
+
+### Fixed
+
+- On PipeWire, a context could keep following an old default device. While any client is binding the daemon's `default` metadata, about 0.3 ms each time, the daemon drops the metadata's changes for every client bound before. `pactl`, `pw-dump`, `pw-metadata` and desktop tools all bind it. Before PipeWire 1.6.9, a client that went before its binding was answered stopped the changes for good. The context now reads the defaults again once a sink, a source or a card comes or goes, or a card's route changes form: a second after the devices stop changing, or 5 s after the first change while they keep changing. A stream that follows the default moves then. A default changed with no device change around it, if missed, stays missed until the next device change. Who hears it: a host on PipeWire whose stream follows the default, which now moves to the device the system names ([#453](https://github.com/Rawframe-Project/maul-audio/pull/453)).
+- So that the context never stops the changes for other clients itself, destroying a context on PipeWire, or a creation that fails, waits until the daemon has answered the context's latest request for the defaults or the graph's settings, two seconds at most. With the session manager paused or hung, a creation fails after about four seconds rather than two ([#453](https://github.com/Rawframe-Project/maul-audio/pull/453)).
+
 ## [0.10.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.9.0...v0.10.0) (2026-12-05)
 
 0.10.0 lets the direct effect run at any rate from 8 kHz up, where it needed 32 kHz at least, so air absorption, occlusion and directivity work at a mixer's rate, a browser's included. From 32 kHz up it filters exactly as before. It also fixes a data race on a stream's rate when the stream follows the default to a device at another rate. Rebuild against it: a def made with 0.9.0's headers carries 0.9.0's version, which the library refuses.
