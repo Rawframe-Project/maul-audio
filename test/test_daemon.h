@@ -137,8 +137,9 @@ static inline bool DriveDaemon(const char* action, const char* more)
 }
 
 // Starts reading the xruns every node of the fixture's server has
-// counted, summed (the script's xruns action), which takes about a
-// second; NULL where there is no daemon. GraphXrunsEnd takes the count.
+// counted and the cycles its driver did not finish, summed (the script's
+// xruns action), which takes about a second; NULL where there is no
+// daemon. GraphXrunsEnd takes the count.
 static inline FILE* GraphXrunsBegin(void)
 {
     char command[1024];

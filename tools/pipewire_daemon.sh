@@ -12,8 +12,13 @@
 #
 # signal sends a signal (STOP, CONT) to one of the processes it started,
 # as the tests that freeze the daemon do. xruns prints the xruns every
-# node of the graph has counted, summed, which takes about a second: the
-# tests' timing checks judge only windows in which it did not move.
+# node of the graph has counted, summed, and the cycles the graph's
+# driver did not finish before its next began, which takes about a
+# second: the tests' timing checks judge only windows in which it did not
+# move. PipeWire counts such a cycle on no node when every follower had
+# finished it (the daemon took the next timer before the followers'
+# signal), yet a stream then skips a cycle; the daemon logs each one at
+# debug level, so it runs with its node log at that level.
 # nodes prints the graph's nodes as pw-top shows them, each with its
 # quantum, rate, timings and xrun count, for a failed check's log; it
 # takes about a second too.
@@ -117,7 +122,11 @@ launched=false
 launch() { # name
     launched=false
     if ! running "$dir/$1.pid"; then
-        "$1" > "$dir/$1.log" 2>&1 &
+        if [ "$1" = pipewire ]; then
+            PIPEWIRE_DEBUG="W,pw.node:D" "$1" > "$dir/$1.log" 2>&1 &
+        else
+            "$1" > "$dir/$1.log" 2>&1 &
+        fi
         record "$1" $!
         launched=true
     fi
@@ -216,10 +225,14 @@ xruns)
     # pw-top's second sample, a second after its first (which holds no
     # counts yet): each iteration starts with its header, and ERR, the
     # node's xrun count, is the ninth field whatever the format shows.
-    pw-top --batch-mode --iterations 2 | awk '
+    # Then the driver's unfinished cycles the daemon has logged since it
+    # started, read after pw-top so that they reach as late.
+    errors=$(pw-top --batch-mode --iterations 2 | awk '
         $1 == "S" && $2 == "ID" { block += 1; sum = 0; next }
         block == 2 && $2 ~ /^[0-9]+$/ { sum += $9 }
-        END { if (block < 2) exit 1; print sum }'
+        END { if (block < 2) exit 1; print sum }')
+    unfinished=$(grep -c 'graph not finished' "$dir/pipewire.log" || true)
+    echo $((errors + unfinished))
     ;;
 nodes)
     # pw-top's second sample, header included, as xruns reads it.
