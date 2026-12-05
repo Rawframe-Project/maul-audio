@@ -17,6 +17,8 @@ The library opens libpipewire, libpulse and libasound at run time, so a program 
 
 PipeWire can fail to tell its clients that a default changed when another program connects to it at that moment. A context on PipeWire catches up with the defaults a second after the devices stop changing (5 s at most while they keep changing), so a stream that follows the default may move that much later. A default the user changes with no device coming or going can stay missed until the next device change ([Backends](../internals/backends.md#pipewire) has the mechanism). For the same reason, destroying a context on PipeWire, or a creation that fails, waits until the daemon has answered the context's latest request for the defaults or the graph's settings, two seconds at most. A request can be unanswered when the context was just made, has just caught up, or the session manager has just restarted.
 
+PipeWire's PulseAudio server can fail to tell a client that a default changed when another program connects at that moment. A PulseAudio context on that server asks for the defaults again a second after the sinks and sources stop changing (5 s at most while they keep changing), so a stream that follows the default may move that much later. A default the user changes with no device coming or going can stay missed until the next device change. Destroying such a context right after it asked can wait for the server's answer, two seconds at most ([Backends](../internals/backends.md#pulseaudio) has the mechanism).
+
 ALSA lists the cards' hardware endpoints without opening them, so their rates read 0 until a stream opens one. A hardware endpoint opened even in shared mode keeps other programs off the device; the status's `exclusive` says so.
 
 ## Windows
