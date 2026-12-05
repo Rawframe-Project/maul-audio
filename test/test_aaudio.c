@@ -12,8 +12,7 @@
 // stream at all the test skips, unless MAUD_REQUIRE_AAUDIO is set.
 //
 // `test_aaudio rate` runs the output stream's rate check alone, which
-// the default run leaves out: it is quarantined, since a window in which
-// the emulator's audio catches up after a stall of its own reads fast.
+// the default run leaves out.
 
 // The emulator's virtual output, starved of the host's time, builds a
 // backlog of up to a few seconds that stays once built: a latency that
