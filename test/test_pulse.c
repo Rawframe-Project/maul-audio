@@ -34,6 +34,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <time.h>
 #include <unistd.h>
 
 // How long one test may take, in seconds: the longest takes about 12,
@@ -560,6 +561,185 @@ static void TestListedDefault(maudContext* context)
     CHECK(Run("pactl unload-module module-null-sink"), "unload it");
     CHECK(WaitForDefaults(context, FindByKey(context, maud_directionOutput, "maud-test-sink")),
           "the first context's default back");
+}
+
+// The monotonic clock, in nanoseconds.
+static int64_t NowNs(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (int64_t)now.tv_sec * 1000000000 + now.tv_nsec;
+}
+
+// Writes the configured default output, which the session manager
+// makes the default once a sink of that name is there.
+static bool ConfigureSink(const char* name)
+{
+    char command[256];
+    int length = snprintf(command, sizeof(command),
+                          "pw-metadata -n default 0 default.configured.audio.sink"
+                          " '{ \"name\": \"%s\" }' > /dev/null",
+                          name);
+    return length > 0 && length < (int)sizeof(command) && Run(command);
+}
+
+// A context to destroy on a thread of its own, and what came of it.
+typedef struct Destroying
+{
+    maudContext* context;
+    maudResult result;
+} Destroying;
+
+static void* DestroyOnThread(void* data)
+{
+    Destroying* destroying = data;
+    destroying->result = maudDestroyContext(destroying->context);
+    return nullptr;
+}
+
+// A context destroyed while its check of the defaults waits on the
+// session manager leaves the default metadata to the other clients as it
+// was: the server binds the metadata for each client that connects, and
+// before PipeWire 1.6.9 a client that went before the session manager
+// answered froze it for every client. Both contexts check a second after
+// a sink is plugged in, while the session manager is stopped; the other
+// context is destroyed, and only then does the session manager go on.
+// The first context still hears the default change that follows, with
+// no device change to make it check.
+static void TestDestroyWhileChecking(maudContext* context)
+{
+    if (!HaveDaemon())
+    {
+        return;
+    }
+    maudDeviceId sink = FindByKey(context, maud_directionOutput, "maud-test-sink");
+    CHECK(sink.index1 != 0, "the test sink");
+    maudContextDef def = maudDefaultContextDef();
+    def.backend = maud_backendPulse;
+    Destroying destroying = {nullptr, maud_success};
+    CHECK(maudCreateContext(&def, &destroying.context) == maud_success, "another context");
+    if (destroying.context == nullptr)
+    {
+        return;
+    }
+    CHECK(Run("pactl load-module module-null-sink sink_name=maud-pulse-checked > /dev/null"),
+          "plug a sink in");
+    maudDeviceId plugged = WaitForKey(context, maud_directionOutput, "maud-pulse-checked");
+    CHECK(plugged.index1 != 0, "it is listed");
+    CHECK(WaitForKey(destroying.context, maud_directionOutput, "maud-pulse-checked").index1 != 0,
+          "by the other context too");
+    CHECK(DriveDaemon("signal", "wireplumber STOP"), "the session manager stops");
+    // Past the second after the sink came: both have connected their
+    // check, and nothing answers it.
+    STEP_FOR(1300, (Drain(context), Drain(destroying.context)));
+    pthread_t thread;
+    bool started = pthread_create(&thread, nullptr, DestroyOnThread, &destroying) == 0;
+    CHECK(started, "the other context is destroyed on a thread");
+    CHECK(DriveDaemon("signal", "wireplumber CONT"), "the session manager goes on");
+    if (started)
+    {
+        CHECK(pthread_join(thread, nullptr) == 0 && destroying.result == maud_success,
+              "it is destroyed");
+    }
+    else
+    {
+        CHECK(maudDestroyContext(destroying.context) == maud_success, "it is destroyed");
+    }
+    CHECK(ConfigureSink("maud-pulse-checked"), "configure it as the default");
+    CHECK(WaitForDefaults(context, plugged), "the first context hears the default change");
+    CHECK(ConfigureSink("maud-test-sink"), "configure the test sink again");
+    CHECK(WaitForDefaults(context, sink), "the first context's default back");
+    CHECK(Run("pactl unload-module module-null-sink"), "unload it");
+    maudNotification record;
+    CHECK(WaitFor(context, maud_notifyDeviceRemoved, plugged, &record), "it is removed");
+}
+
+// Freezes the default metadata as PipeWire before 1.6.9 does when a
+// client that bound it goes before the session manager answered the
+// binding: the session manager is stopped, a pw-metadata binds and is
+// killed, and the session manager goes on. From then on, the server's
+// connection for each PulseAudio client already connected hears no
+// change of it (docs/internals/backends.md); with a later PipeWire they
+// hear every change, and the checks that follow hold just the same.
+static void FreezeDefaults(void)
+{
+    CHECK(DriveDaemon("signal", "wireplumber STOP"), "the session manager stops");
+    // The binder is killed while the session manager cannot answer it.
+    (void)RunBounded("timeout 2 pw-metadata -n default 0 > /dev/null 2>&1", COMMAND_SECONDS);
+    CHECK(DriveDaemon("signal", "wireplumber CONT"), "the session manager goes on");
+}
+
+// Plugs a null sink in, or the one it plugged out again: module is its
+// module's index, 0 with none.
+static void ToggleChurnSink(unsigned* module)
+{
+    char command[128];
+    if (*module != 0)
+    {
+        snprintf(command, sizeof(command), "pactl unload-module %u", *module);
+        CHECK(Run(command), "unplug the churning sink");
+        *module = 0;
+        return;
+    }
+    const char* load = "pactl load-module module-null-sink sink_name=maud-pulse-churn";
+    FILE* loading = OpenBounded(load, COMMAND_SECONDS);
+    bool read = loading != nullptr && fscanf(loading, "%u", module) == 1;
+    if (loading != nullptr)
+    {
+        read = CloseBounded(loading, load, COMMAND_SECONDS) == 0 && read;
+    }
+    CHECK(read, "plug the churning sink in");
+}
+
+// The bound on following a default the context never heard while the
+// devices keep changing: the backend checks 5 s after the first change
+// at most, and the margin covers a loaded machine.
+#define UNHEARD_DEFAULT_MS 9000
+
+// A change of the default the context never heard is read again once the
+// devices change: the session manager makes a sink plugged in the
+// default, and the context follows it after the devices stay unchanged
+// for a second. Then the default goes back while a sink is plugged in
+// and out every quarter second, so the devices never stay unchanged that
+// long: the context follows within the bound all the same. The
+// metadata stays frozen for the server's connections of the clients
+// connected now, so the suite's server is started again after it.
+static void TestUnheardDefault(maudContext* context)
+{
+    if (!HaveDaemon())
+    {
+        return;
+    }
+    maudDeviceId sink = FindByKey(context, maud_directionOutput, "maud-test-sink");
+    CHECK(sink.index1 != 0, "the test sink");
+    FreezeDefaults();
+    CHECK(ConfigureSink("maud-pulse-unheard"), "configure a sink not plugged in as the default");
+    int64_t start = NowNs();
+    CHECK(Run("pactl load-module module-null-sink sink_name=maud-pulse-unheard > /dev/null"),
+          "plug it in");
+    maudDeviceId plugged = WaitForKey(context, maud_directionOutput, "maud-pulse-unheard");
+    CHECK(plugged.index1 != 0, "it is listed");
+    POLL_UNTIL(UNHEARD_DEFAULT_MS, "the plugged sink as the default", Drain(context),
+               DefaultsAre(context, plugged));
+    CHECK(DefaultsAre(context, plugged), "the context follows the default it never heard");
+    printf("followed the plugged sink after %lld ms\n", (long long)((NowNs() - start) / 1000000));
+    CHECK(ConfigureSink("maud-test-sink"), "configure the test sink again");
+    unsigned churn = 0;
+    int polls = 0;
+    start = NowNs();
+    POLL_UNTIL(UNHEARD_DEFAULT_MS, "the default while the devices keep changing",
+               (Drain(context), ++polls % 25 == 1 ? ToggleChurnSink(&churn) : (void)0),
+               DefaultsAre(context, sink));
+    CHECK(DefaultsAre(context, sink), "and follows it back while the devices keep changing");
+    printf("followed it back after %lld ms, the devices changing all along\n",
+           (long long)((NowNs() - start) / 1000000));
+    if (churn != 0)
+    {
+        ToggleChurnSink(&churn);
+    }
+    CHECK(Run("pactl unload-module module-null-sink"), "unplug it");
+    maudNotification record;
+    CHECK(WaitFor(context, maud_notifyDeviceRemoved, plugged, &record), "it is removed");
 }
 
 // A callback that stalls past the server's buffer leaves the sink dry:
@@ -1578,7 +1758,18 @@ int main(int argc, char** argv)
         RUN(TestLongNameDefault(context));
         RUN(TestFollowRate(context));
         RUN(TestLoopback(context));
+        // Last, and the one that freezes the metadata after the one that
+        // must not.
+        RUN(TestDestroyWhileChecking(context));
+        RUN(TestUnheardDefault(context));
         RUN(CHECK(maudDestroyContext(context) == maud_success, "destroy"));
+        // The suites after this one get a server whose metadata no
+        // client froze.
+        if (HaveDaemon())
+        {
+            RUN(CHECK(DriveDaemon("stop", "") && DriveDaemon("start", ""),
+                      "a new server for the suites after"));
+        }
         return RateSuiteResult();
     }
     RUN(TestDevices(context));
