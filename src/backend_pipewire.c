@@ -227,8 +227,7 @@ static void RemoveNode(maudPipewire* pipewire, maudPipewireNode* node)
     *node = (maudPipewireNode){0};
 }
 
-// Reads one property of the default metadata into names, one per
-// direction. Whether it named a default.
+// Reads a default metadata property into names; whether it named one.
 MAUD_NODISCARD static bool ReadDefault(const maudPipewire* pipewire, char* const names[2],
                                        uint32_t subject, const char* key, const char* value)
 {
@@ -266,8 +265,7 @@ static const struct pw_metadata_events s_metadataEvents = {
     .property = OnMetadataProperty,
 };
 
-// A fresh binding's properties, its replay of every one first: kept
-// apart until the binding replaces the old one.
+// A fresh binding's properties, kept apart until it replaces the old one.
 static int OnFreshProperty(void* data, uint32_t subject, const char* key, const char* type,
                            const char* value)
 {
@@ -345,12 +343,14 @@ static const struct pw_metadata_events s_settingsEvents = {
     .property = OnSettingsProperty,
 };
 
-// Asks the round trip whose answer says the metadata just bound was
-// answered by its owner (maudPipewireConnection's boundSync).
-static void AskBound(maudPipewireConnection* connection)
+// Asks the round trip that says its owner answered the metadata just
+// bound (boundSync); false when it could not be asked, so none is awaited.
+MAUD_NODISCARD static bool AskBound(maudPipewireConnection* connection)
 {
-    connection->boundSync = pw_core_sync(connection->core, PW_ID_CORE, 0);
-    connection->boundUnanswered = true;
+    int seq = pw_core_sync(connection->core, PW_ID_CORE, 0);
+    connection->boundSync = seq >= 0 ? seq : connection->boundSync;
+    connection->boundUnanswered = connection->boundUnanswered || seq >= 0;
+    return seq >= 0;
 }
 
 static void BindSettings(maudPipewire* pipewire, uint32_t globalId)
@@ -363,7 +363,7 @@ static void BindSettings(maudPipewire* pipewire, uint32_t globalId)
         clock->global = globalId;
         pw_metadata_add_listener((struct pw_metadata*)clock->metadata, &clock->listener,
                                  &s_settingsEvents, pipewire);
-        AskBound(&pipewire->connection);
+        (void)AskBound(&pipewire->connection);
     }
 }
 
@@ -377,7 +377,7 @@ static void BindDefaults(maudPipewire* pipewire, uint32_t globalId)
         defaults->global = globalId;
         pw_metadata_add_listener((struct pw_metadata*)defaults->metadata, &defaults->listener,
                                  &s_metadataEvents, pipewire);
-        AskBound(&pipewire->connection);
+        (void)AskBound(&pipewire->connection);
     }
     // A new binding reads every default: none is due until the devices
     // change again.
@@ -411,7 +411,8 @@ static void DropFresh(maudPipewire* pipewire)
 }
 
 // Binds the default metadata again, and asks for the round trip whose
-// answer comes after the binding's replay of every property.
+// answer comes after the binding's replay of every property; without it
+// the binding goes, and the next device change binds again.
 static void BindFresh(maudPipewire* pipewire)
 {
     maudPipewireDefaults* defaults = &pipewire->defaults;
@@ -426,11 +427,13 @@ static void BindFresh(maudPipewire* pipewire)
     memset(pipewire->freshNames[0], 0, 2 * pipewire->nameBytes);
     pw_metadata_add_listener((struct pw_metadata*)defaults->fresh, &defaults->freshListener,
                              &s_freshEvents, pipewire);
-    AskBound(&pipewire->connection);
+    if (!AskBound(&pipewire->connection))
+    {
+        DropFresh(pipewire);
+    }
 }
 
-// The fresh binding has read every property: it replaces the old one,
-// and its defaults are the defaults.
+// The fresh binding, having read every property, replaces the old one.
 static void TakeFresh(maudPipewire* pipewire)
 {
     maudPipewireDefaults* defaults = &pipewire->defaults;
@@ -446,8 +449,7 @@ static void TakeFresh(maudPipewire* pipewire)
 }
 
 // Binds the default metadata again once the devices changed and then
-// stayed unchanged long enough (or changed on for too long), and takes
-// the fresh binding once it has read every default.
+// stayed unchanged (or changed on too long), and takes the fresh binding.
 static void FollowDefaults(maudPipewire* pipewire)
 {
     maudPipewireDefaults* defaults = &pipewire->defaults;
