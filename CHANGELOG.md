@@ -5,6 +5,18 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every file format.
 
+## [0.10.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.9.0...v0.10.0) (2026-12-05)
+
+
+### Added
+
+* **direct:** run from 8 kHz up ([#449](https://github.com/Rawframe-Project/maul-audio/issues/449)) ([4646bf9](https://github.com/Rawframe-Project/maul-audio/commit/4646bf9c9c97d47af33755ac067f7b9391429740))
+
+
+### Fixed
+
+* **stream:** read the loaded block rate on the stream's thread ([#447](https://github.com/Rawframe-Project/maul-audio/issues/447)) ([d6507b0](https://github.com/Rawframe-Project/maul-audio/commit/d6507b01872bf65d2266b3a9179c74d56b80a6d4))
+
 ## [0.9.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.8.0...v0.9.0) (2026-12-04)
 
 0.9.0 lets the reverb run at any rate from 8 kHz up, where it needed 44.1 kHz at least, so it can share a mixer's rate, a browser's included. From 44.1 kHz up it designs the same filters as before. Rebuild against it: a def made with 0.8.0's headers carries 0.8.0's version, which the library refuses.
