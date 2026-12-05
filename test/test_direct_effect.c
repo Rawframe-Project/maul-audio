@@ -12,7 +12,10 @@
 // subnormal to FLT_MAX; a source exactly at the silence threshold is
 // silent; no absorption at all is taken; bad calls write nothing;
 // processing allocates nothing; a sample that is not finite spoils the
-// output until a reset, after which it is as a new effect's.
+// output until a reset, after which it is as a new effect's. From 8 kHz
+// to 32 kHz the bands the rate holds, each ending at 0.45 of it, reach
+// their levels as at 48 kHz, and a high band the rate cannot hold sets
+// nothing.
 
 #include "test_harness.h"
 #include "test_lengths.h"
@@ -32,6 +35,8 @@ enum
 };
 
 static long s_allocations;
+// The rate the effects are made at and measured at.
+static double s_rate = 48000.0;
 
 static void* CountedAlloc(size_t size, size_t alignment, void* context)
 {
@@ -52,6 +57,7 @@ static void CountedFree(void* memory, size_t size, size_t alignment, void* conte
 static maudDirectEffect* Create(void)
 {
     maudDirectEffectDef def = maudDefaultDirectEffectDef();
+    def.sampleRate = (uint32_t)s_rate;
     def.allocator = (maudAllocator){CountedAlloc, CountedFree, nullptr};
     maudDirectEffect* effect = nullptr;
     CHECK(maudCreateDirectEffect(&def, &effect) == maud_success, "an effect");
@@ -78,16 +84,23 @@ static double Level(double hz)
     double im = 0.0;
     for (int n = 0; n < TAPS; ++n)
     {
-        double angle = -2.0 * PI * hz * n / 48000.0;
+        double angle = -2.0 * PI * hz * n / s_rate;
         re += (double)s_response[n] * cos(angle);
         im += (double)s_response[n] * sin(angle);
     }
     return 10.0 * log10(re * re + im * im);
 }
 
+// A band's mean level, each band ending at 0.45 of the rate, and with
+// two bands (below 25,142 Hz) the middle one reaching up to it.
 static double BandMean(int band)
 {
-    const double edges[4] = {20.0, 800.0, 8000.0, 20000.0};
+    double top = fmin(20000.0, 0.45 * s_rate);
+    double edges[4] = {20.0, 800.0, fmin(8000.0, top), top};
+    if (top < 8000.0 * sqrt(2.0))
+    {
+        edges[2] = top;
+    }
     double sum = 0.0;
     for (int i = 0; i < 40; ++i)
     {
@@ -96,11 +109,13 @@ static double BandMean(int band)
     return sum / 40.0;
 }
 
-// The response's band means against expected linear band gains.
+// The response's band means against expected linear band gains, over
+// the bands the rate holds.
 static double Worst(const float* expected)
 {
+    int bands = 0.45 * s_rate < 8000.0 * sqrt(2.0) ? 2 : 3;
     double worst = 0.0;
-    for (int b = 0; b < 3; ++b)
+    for (int b = 0; b < bands; ++b)
     {
         double error = BandMean(b) - 20.0 * log10((double)expected[b]);
         printf("  band %d: %+.2f dB off\n", b, error);
@@ -461,17 +476,18 @@ static void TestMisuse(void)
     maudDestroyDirectEffect(nullptr);
     maudDirectEffectDef def = maudDefaultDirectEffectDef();
     maudDirectEffect* none = (maudDirectEffect*)&def;
-    def.sampleRate = 16000;
-    CHECK(maudCreateDirectEffect(&def, &none) == maud_errorInvalid && none == nullptr, "16 kHz");
+    def.sampleRate = 7999;
+    CHECK(maudCreateDirectEffect(&def, &none) == maud_errorInvalid && none == nullptr,
+          "below 8 kHz");
     maudDirectEffect* bounds = nullptr;
-    def.sampleRate = 32000;
+    def.sampleRate = 8000;
     bool lowest = maudCreateDirectEffect(&def, &bounds) == maud_success;
     maudDestroyDirectEffect(bounds);
     bounds = nullptr;
     def.sampleRate = 384000;
     bool highest = maudCreateDirectEffect(&def, &bounds) == maud_success;
     maudDestroyDirectEffect(bounds);
-    CHECK(lowest && highest, "32 kHz and 384 kHz, the bounds");
+    CHECK(lowest && highest, "8 kHz and 384 kHz, the bounds");
     def.sampleRate = 384001;
     CHECK(maudCreateDirectEffect(&def, &none) == maud_errorInvalid, "past 384 kHz");
     def = maudDefaultDirectEffectDef();
@@ -550,6 +566,65 @@ static void TestGainToTheTop(void)
     CHECK(between, "a gain ramp to FLT_MAX stays between its ends");
 }
 
+// From 8 kHz to 32 kHz: air absorption at 100 m and a wall reach the
+// bands the rate holds as at 48 kHz, and a wall that passes the highs
+// alone, at a rate without them, filters as the bands it holds say.
+static void TestLowRates(void)
+{
+    const double rates[] = {8000.0, 11025.0, 16000.0, 22050.0, 24000.0, 32000.0};
+    maudDirectEffectDef def = maudDefaultDirectEffectDef();
+    for (size_t r = 0; r < sizeof(rates) / sizeof(rates[0]); ++r)
+    {
+        s_rate = rates[r];
+        bool two = 0.45 * s_rate < 8000.0 * sqrt(2.0);
+        float expected[3];
+        maudDirectParams params = maudDefaultDirectParams();
+        params.distance = 100.0f;
+        float loudest = 0.0f;
+        for (int b = 0; b < (two ? 2 : 3); ++b)
+        {
+            loudest = fmaxf(loudest, expf(-def.airAbsorption[b] * 100.0f));
+        }
+        for (int b = 0; b < 3; ++b)
+        {
+            expected[b] =
+                fmaxf(expf(-def.airAbsorption[b] * 100.0f), loudest * powf(10.0f, -24.0f / 20.0f));
+        }
+        printf("%.0f Hz, air absorption at 100 m:\n", s_rate);
+        Respond(&params);
+        CHECK(Worst(expected) < 0.2, "air absorption reaches each band the rate holds");
+        params = maudDefaultDirectParams();
+        params.occlusion = 0.75f;
+        params.transmission[0] = 0.5f;
+        params.transmission[1] = 0.2f;
+        params.transmission[2] = 0.05f;
+        params.gain = 0.8f;
+        for (int b = 0; b < 3; ++b)
+        {
+            expected[b] = 0.8f * (0.25f + 0.75f * params.transmission[b]);
+        }
+        printf("%.0f Hz, occlusion 0.75 with transmission:\n", s_rate);
+        Respond(&params);
+        CHECK(Worst(expected) < 0.2, "occlusion reaches each band the rate holds");
+        if (two)
+        {
+            // Only the highs pass, 34 dB above the rest: the bands the
+            // rate holds are 34 dB down, not 24 dB below the highs.
+            params = maudDefaultDirectParams();
+            params.occlusion = 1.0f;
+            params.transmission[0] = 0.02f;
+            params.transmission[1] = 0.02f;
+            params.transmission[2] = 1.0f;
+            expected[0] = 0.02f;
+            expected[1] = 0.02f;
+            printf("%.0f Hz, a wall that passes the highs alone:\n", s_rate);
+            Respond(&params);
+            CHECK(Worst(expected) < 0.2, "a high band the rate cannot hold sets nothing");
+        }
+    }
+    s_rate = 48000.0;
+}
+
 int main(void)
 {
     TestPassThrough();
@@ -563,5 +638,6 @@ int main(void)
     TestMisuse();
     TestSilent();
     TestBadSample();
+    TestLowRates();
     return s_failures == 0 ? 0 : 1;
 }

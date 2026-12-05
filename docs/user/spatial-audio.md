@@ -121,6 +121,8 @@ maudDestroyDirectEffect(effect);
 
 `maudGetAirAbsorption` computes the def's absorption per band from ISO 9613-1 for a temperature and humidity; `maudGetDirectivity` turns a directivity pattern and the angle to the listener into the per-band values. The effect sits before the binaural effect or panner, mono in and mono out.
 
+A direct effect runs at any rate from 8 kHz to 384 kHz, so it can share a mixer's rate, a browser's included. Each band ends at 0.45 of the rate. Below 25,142 Hz no high band fits under that limit: the middle band then reaches up to it, and the high band's air absorption, transmission and directivity are ignored. At 16 kHz, for instance, the effect shapes up to 800 Hz and 800 Hz to 7.2 kHz.
+
 ## The room: the reverb
 
 The reverb takes a mono send and adds the room's late sound into a first-order bed, decaying in three bands as its parameters say. One per listener is usual; decode its bed with the binaural or speaker decoder.

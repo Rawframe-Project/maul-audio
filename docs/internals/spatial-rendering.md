@@ -48,6 +48,8 @@ The bed is AmbiX: ACN channel order, SN3D normalization, no Condon-Shortley phas
 
 A call's band gains ([direct_effect.c](../../src/direct_effect.c)) are air absorption times directivity times `(1 - occlusion) + occlusion * transmission`. The loudest band joins the host's gain as the overall gain, and the bands become dB targets below it, floored at -24 dB, which a three-band equalizer meets ([band_eq.h](../../src/band_eq.h)): a low shelf at 800 Hz, a bell at the middle band's centre and a high shelf at 8 kHz, as state-variable filters in their topology-preserving form, whose coefficients may ramp sample by sample without instability. The filters interact, so band targets become filter gains through an inverted interaction matrix and a few refinements against the filters' actual band means. The filters are refitted only when a target moves by 0.05 dB or more, and skipped while every target is 0 dB.
 
+The effect runs from 8 kHz up, on the equalizer the reverb's send uses: each band ends at 0.45 of the rate, and below 25,142 Hz, where the high band would be narrower than half an octave, the equalizer has two bands and holds the high shelf at 0 dB. There the high band takes no part in the loudest band and its target is 0 dB: were it the loudest, it would set the overall gain, and the bands the rate carries could reach no lower than 24 dB below a band nobody hears. Every rate from 25,142 Hz up computes as it did before, bit for bit.
+
 Air absorption comes from ISO 9613-1 ([air_absorption.h](../../src/air_absorption.h)), averaged in dB over each band. Directivity is a weighted dipole per band, `|(1 - w) + w cos(angle)|^p`.
 
 ## The reverb
