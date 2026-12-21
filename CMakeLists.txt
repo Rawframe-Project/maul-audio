@@ -544,16 +544,20 @@ if(MAUL_AUDIO_BUILD_TESTS AND MAUL_AUDIO_DEVICE)
     # whose callback runs on the stalled thread itself.
     if(MAUL_AUDIO_SPATIAL AND NOT EMSCRIPTEN)
         maul_add_test(stall)
-        # No underrun over a window judged clean: quarantined, so it runs
-        # at night, since a run counted one with every block on time (#211).
-        add_test(NAME stall_underruns COMMAND test_stall underruns)
-        set_tests_properties(stall_underruns PROPERTIES LABELS "stall;quarantine")
-        set_tests_properties(stall stall_underruns PROPERTIES RESOURCE_LOCK
-            pipewire-daemon)
+        set(stall_tests stall)
+        # No underrun over a window judged clean, a run of its own. Not on
+        # the Apple systems, where no nightly has a record of it, nor on
+        # Windows, whose CI runners have no output device.
+        if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Android)$")
+            add_test(NAME stall_underruns COMMAND test_stall underruns)
+            set_tests_properties(stall_underruns PROPERTIES LABELS stall)
+            list(APPEND stall_tests stall_underruns)
+        endif()
+        set_tests_properties(${stall_tests} PROPERTIES RESOURCE_LOCK pipewire-daemon)
         # Its stream may open ALSA's default PCM on a machine without
         # sound, where libasound leaks.
         if(MAUL_AUDIO_SANITIZE AND MAUL_AUDIO_ALSA)
-            set_tests_properties(stall stall_underruns PROPERTIES ENVIRONMENT
+            set_tests_properties(${stall_tests} PROPERTIES ENVIRONMENT
                 "LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/test/lsan-alsa.supp")
         endif()
     endif()
@@ -594,12 +598,10 @@ if(MAUL_AUDIO_BUILD_TESTS AND MAUL_AUDIO_DEVICE)
         # stream hears only the silent sink after it (#50).
         add_test(NAME pipewire_move COMMAND test_pipewire move)
         set_tests_properties(pipewire_move PROPERTIES LABELS pipewire)
-        # The tests that change the default, whose context stopped following
-        # it once on a loaded runner (#81): quarantined, so they run at
-        # night.
+        # The tests that change the default, a run of their own: they end by
+        # starting the daemon again.
         add_test(NAME pipewire_defaults COMMAND test_pipewire defaults)
         set_tests_properties(pipewire_defaults PROPERTIES LABELS pipewire)
-        maul_quarantine(pipewire_defaults)
         # An output stream's rate check with every measure starved: the
         # suite must end inconclusive (RateSuiteResult, test/test_clock.h),
         # never green, and fail nothing.
@@ -643,12 +645,10 @@ if(MAUL_AUDIO_BUILD_TESTS AND MAUL_AUDIO_DEVICE)
         # The output stream's rate by its clock (#73), a run of its own.
         add_test(NAME pulse_rate COMMAND test_pulse rate)
         set_tests_properties(pulse_rate PROPERTIES LABELS pulse)
-        # The tests that change the server's default, which once stopped
-        # reaching the context for the rest of a run on main (#196):
-        # quarantined, so they run at night, and left out of pulse.
+        # The tests that change the server's default, a run of their own:
+        # they end by starting the daemon again.
         add_test(NAME pulse_defaults COMMAND test_pulse defaults)
         set_tests_properties(pulse_defaults PROPERTIES LABELS pulse)
-        maul_quarantine(pulse_defaults)
         # The test server is the PipeWire daemon's pulse service.
         set_tests_properties(pulse pulse_rate pulse_defaults PROPERTIES RESOURCE_LOCK
             pipewire-daemon)

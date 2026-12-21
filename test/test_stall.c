@@ -27,8 +27,7 @@
 // ended, some block that started during the stall must have finished
 // during it. How long a block took says nothing either way: a slow
 // runner stretches a block that never waited. The check of no underrun
-// over a clean window runs as `test_stall underruns` (stall_underruns),
-// quarantined, since a run counted one with every block on time.
+// over a clean window runs as `test_stall underruns` (stall_underruns).
 
 #if !defined(_WIN32)
 #define _POSIX_C_SOURCE 200809L

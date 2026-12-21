@@ -1730,8 +1730,8 @@ int main(int argc, char** argv)
         pthread_detach(watchdog);
     }
     // The runs of their own: pulse_rate ("test_pulse rate"), the output
-    // stream's rate alone, and pulse_defaults ("test_pulse defaults",
-    // quarantined), the tests that change the server's default.
+    // stream's rate alone, and pulse_defaults ("test_pulse defaults"), the
+    // tests that change the server's default.
     bool rateOnly = argc > 1 && strcmp(argv[1], "rate") == 0;
     bool defaultsOnly = argc > 1 && strcmp(argv[1], "defaults") == 0;
     s_control = pthread_self();
