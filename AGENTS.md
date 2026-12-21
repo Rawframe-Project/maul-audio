@@ -13,7 +13,8 @@ It never compromises on:
 ## Commands
 
 ```sh
-tools/check.sh changed          # before every push (tools/hooks/pre-push runs it): rules, format, tidy on changed sources, the suites the changes reach (< 2 min)
+tools/check.sh quick            # before every push: rules and format, no build (< 30 s); CI is the full check
+tools/check.sh changed          # adds tidy on changed sources and the suites the changes reach (< 2 min)
 tools/check.sh pr               # what the pull request check runs on Linux (< 10 min)
 tools/check.sh full             # adds TSan, shared, each part alone, the private backend, Clang Release, longer fuzzing (< 20 min)
 cmake --preset linux-clang-20-asan && cmake --build --preset linux-clang-20-asan   # one CI cell

@@ -4,11 +4,12 @@ What runs before a push, on a pull request, on `main` and every night, and the b
 
 ## Local tiers
 
-`tools/check.sh` runs the Linux checks in three tiers, each including the one before. Every build is a CI cell's CMake preset (`CMakePresets.json`), in `out/<preset>`, so a local run and CI run the same commands. The organization's CI image has every tool the tiers need; run the `pr` and `full` tiers through the workspace's heavy-job wrapper (on Windows, in the workspace's WSL distribution through its `tools/linux.sh`).
+`tools/check.sh` runs the Linux checks in four tiers, each including the one before. Every build is a CI cell's CMake preset (`CMakePresets.json`), in `out/<preset>`, so a local run and CI run the same commands. The organization's CI image has every tool the tiers need; run the `pr` and `full` tiers through the workspace's heavy-job wrapper (on Windows, in the workspace's WSL distribution through its `tools/linux.sh`).
 
 | Tier | What it runs | Budget |
 |---|---|---|
-| `changed` | The source, module, length, documentation, snippet, API and test hygiene rules, the cost table, the organization's documentation check, the family sync check (against the `.github` release the workflows pin, whatever the workspace's checkout has moved on to), `clang-format` on the changed files, clang-tidy in Release and in Debug on the changed files among the Linux build's sources under `src/` (none when no such file changed), and in `linux-clang-20-asan` the suites the changed files reach, an integration suite only when a change reaches it by name, against the sound-server fixture. | Under 2 minutes |
+| `quick` | The source, module, length, documentation, snippet, API and test hygiene rules, the cost table, the organization's documentation check, the family sync check (against the `.github` release the workflows pin, whatever the workspace's checkout has moved on to), and `clang-format` on the changed files. It builds nothing. Run it before every push: CI builds and tests what is pushed. | Under 30 seconds |
+| `changed` | Also clang-tidy in Release and in Debug on the changed files among the Linux build's sources under `src/` (none when no such file changed), and in `linux-clang-20-asan` the suites the changed files reach, an integration suite only when a change reaches it by name, against the sound-server fixture. | Under 2 minutes |
 | `pr` | Every rule, `clang-format` on every file, `clang-tidy` over the Linux build's sources, the `linux-gcc-14` and `linux-clang-20-asan` presets with the sound-server suites, and 10 seconds of fuzzing per target. | Under 10 minutes |
 | `full` | Also the TSan, shared, Device-only, Spatial-only, private-backend and Clang Release presets, and a minute of fuzzing per target. | Under 20 minutes |
 
