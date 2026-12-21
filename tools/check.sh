@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Sirac Ozmen
 #
-# The checks, in three tiers. Each tier includes the one before it.
+# The checks, in four tiers. Each tier includes the one before it.
 #
-#   tools/check.sh changed   the files changed against origin/main: the
-#                            source rules, the test hygiene check,
-#                            formatting, the documentation checks,
-#                            clang-tidy in Release and in Debug on the
+#   tools/check.sh quick     the source rules, the test hygiene check, the
+#                            documentation checks, and the format of the
+#                            files changed against origin/main. It builds
+#                            nothing and takes seconds; the pre-push hook
+#                            runs it, and CI runs the rest.
+#   tools/check.sh changed   also clang-tidy in Release and in Debug on the
 #                            changed sources (on all of them when a header
 #                            under src/ or include/ changed), and in the
 #                            linux-clang-20-asan preset
@@ -15,8 +17,7 @@
 #                            An integration suite runs only when a change
 #                            reaches it by name (its own file, the daemon
 #                            header or script), against the sound-server
-#                            fixture. Under two minutes; run it before
-#                            every push.
+#                            fixture. Under two minutes.
 #   tools/check.sh pr        what the pull request check runs on Linux:
 #                            every check, clang-tidy, the linux-gcc-14 and
 #                            linux-clang-20-asan presets with the sound
@@ -36,9 +37,9 @@ set -euo pipefail
 
 tier=${1:-changed}
 case "$tier" in
-changed | pr | full) ;;
+quick | changed | pr | full) ;;
 *)
-    echo "usage: tools/check.sh [changed|pr|full]" >&2
+    echo "usage: tools/check.sh [quick|changed|pr|full]" >&2
     exit 2
     ;;
 esac
@@ -231,7 +232,16 @@ source_checks() {
             echo "no pin of the shared workflows in .github/workflows/ci.yml" >&2
             exit 1
         fi
-        python3 "$org/maul/family_sync.py" --check --root "$root/.." --ref "$pin" maul-audio
+        # It finds a library by its directory's name, so a clone of another
+        # name is checked through a link, not the maul-audio beside it.
+        local family
+        family=$(mktemp -d)
+        ln -s "$root" "$family/maul-audio"
+        local status=0
+        python3 "$org/maul/family_sync.py" --check --root "$family" --ref "$pin" maul-audio || status=$?
+        rm "$family/maul-audio"
+        rmdir "$family"
+        [ "$status" -eq 0 ] || exit "$status"
     fi
 }
 
@@ -272,7 +282,7 @@ sys.stdout.write("".join(f + "\n" for f in sorted(files)))' "$tree" "$root" "$@"
     done
 }
 
-if [ "$tier" = changed ]; then
+if [ "$tier" = quick ] || [ "$tier" = changed ]; then
     merge_base=$(git merge-base HEAD origin/main 2>/dev/null || echo HEAD)
     mapfile -t changed < <({
         git diff --name-only "$merge_base"
@@ -290,6 +300,7 @@ if [ "$tier" = changed ]; then
         step "clang-format on ${#present[@]} changed files"
         clang-format --dry-run -Werror "${present[@]}"
     fi
+    [ "$tier" = changed ] || exit 0
     # A changed header reaches sources that did not change, so it checks
     # them all.
     sources=()
