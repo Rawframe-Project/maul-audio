@@ -1417,9 +1417,9 @@ static void PrintTrace(const Blocks* blocks, int64_t setAt, int64_t movedAt)
 // loopback's move alone, with its check of the silent sink.
 static bool s_moveOnly;
 
-// Whether this is the quarantined run, pipewire_defaults ("test_pipewire
-// defaults"): the tests that change the default, whose context stopped
-// following it once on a runner (#81).
+// Whether this is the run pipewire_defaults ("test_pipewire defaults"):
+// the tests that change the default, which end by starting the daemon
+// again.
 static bool s_defaultsOnly;
 
 // Forces the fixture's graph to a quantum, or lets it choose again (0).
@@ -1703,8 +1703,7 @@ int main(int argc, char** argv)
     // write it fail here rather than crash.
     bool helped = StartHelper(&helper);
     CHECK(helped, "the test's own client, with the session manager's metadata");
-    // The tests that change the default run in pipewire_defaults until
-    // #81 is fixed.
+    // The tests that change the default run in pipewire_defaults.
     if (helped)
     {
         TestLayoutFromFormats(context, &helper);

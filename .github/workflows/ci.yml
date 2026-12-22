@@ -236,10 +236,12 @@ jobs:
       # The base test preset's options, which the runner's ctest call does
       # not read: the runner's own 300 s timeout matches the preset's, so a
       # hung suite times out as a known flake instead of running the job out
-      # of time; a lost label fails the night.
+      # of time. No suite is quarantined now, so the step finds none and
+      # passes; with the next one, add --no-tests=error, so that a lost
+      # label fails the night.
       - name: Quarantined suites
         id: quarantined
-        run: tools/run_quarantine.sh out/linux-quarantine -j 4 --no-tests=error
+        run: tools/run_quarantine.sh out/linux-quarantine -j 4
       # A quarantined flake passes the step but keeps its logs.
       - name: Test logs
         if: failure() || steps.quarantined.outputs.failed == 'true'
