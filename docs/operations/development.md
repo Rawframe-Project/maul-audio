@@ -40,7 +40,7 @@ python3 ../../.github/maul/family_sync.py --check maul-audio
 python3 ../../.github/maul/family_sync.py --write maul-audio
 ```
 
-A change to one is made in the canonical copy first, through the manager. `AGENTS.md` lists the files.
+A change to one is made in the canonical copy first, through the manager. They are the files under `maul/files/` in that repository and the renamed ones its `maul/libraries.txt` names for this library.
 
 ## Generated sources and data
 
