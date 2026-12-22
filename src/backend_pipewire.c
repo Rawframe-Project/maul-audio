@@ -351,6 +351,7 @@ static void AskBound(maudPipewireConnection* connection)
 {
     connection->boundSync = pw_core_sync(connection->core, PW_ID_CORE, 0);
     connection->boundUnanswered = true;
+    connection->lost = connection->lost || connection->boundSync < 0;
 }
 
 static void BindSettings(maudPipewire* pipewire, uint32_t globalId)
@@ -652,11 +653,13 @@ static void DropAway(maudPipewire* pipewire)
     pipewire->connection.awayUntil = 0;
 }
 
-// Asks for the next round trip of a new core's listing.
-static void AskListing(maudPipewireConnection* connection)
+// Asks the round trip that sets synced. One that cannot be asked, here or
+// in AskBound, took every queued message with it: the connection is lost.
+static void AskSync(maudPipewireConnection* connection)
 {
     connection->synced = false;
     connection->pendingSync = pw_core_sync(connection->core, PW_ID_CORE, 0);
+    connection->lost = connection->lost || connection->pendingSync < 0;
 }
 
 static void OnCoreDone(void* data, uint32_t id, int seq)
@@ -701,8 +704,7 @@ int64_t maudPipewireNow(void)
 bool maudPipewireRoundtrip(maudPipewire* pipewire, int64_t deadline)
 {
     maudPipewireConnection* connection = &pipewire->connection;
-    connection->synced = false;
-    connection->pendingSync = pw_core_sync(connection->core, PW_ID_CORE, 0);
+    AskSync(connection);
     pw_loop_enter(connection->loop);
     while (!connection->synced && !connection->lost)
     {
@@ -880,7 +882,7 @@ static void Reconnect(maudPipewire* pipewire)
     if (connection->awayUntil != 0)
     {
         connection->listing = 2;
-        AskListing(connection);
+        AskSync(connection);
     }
 }
 
@@ -895,7 +897,7 @@ static void FollowListing(maudPipewire* pipewire)
         connection->listing--;
         if (connection->listing > 0)
         {
-            AskListing(connection);
+            AskSync(connection);
         }
     }
     bool listed = !connection->lost && connection->core != nullptr && connection->listing == 0;
