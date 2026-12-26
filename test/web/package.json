@@ -3,6 +3,6 @@
   "private": true,
   "description": "The browser the web backend's pages run in: puppeteer and the Chrome it downloads.",
   "dependencies": {
-    "puppeteer": "26.0.0"
+    "puppeteer": "26.3.0"
   }
 }
