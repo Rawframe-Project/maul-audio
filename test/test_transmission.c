@@ -6,6 +6,8 @@
 // z = -7 (material 1, or an index past the table). An occluded path
 // passes the product of its surfaces' transmission; the surface limit
 // stops the walk and says so; an unknown material lets nothing through;
+// a volumetric source passing an edge falls steadily to the wall's
+// level, and between two walls from one's to the other's;
 // clear paths and sources without a walk cast no closest-hit rays, and
 // an occluded path without one passes nothing; a split step gives the
 // same bytes; bad materials and a table past the capacity are refused,
@@ -19,6 +21,8 @@
 #include <string.h>
 
 static uint32_t s_farMaterial = 1;
+// The half-wall goes on to x >= 0, in material 1.
+static bool s_twoWalls;
 // A careless host that ignores rays' minimum distances.
 static bool s_careless;
 static long s_closest;
@@ -35,7 +39,7 @@ static void AnyHit(const maudRay* rays, uint32_t count, uint8_t* occluded, void*
         {
             double t = (-5.0 - (double)r->origin.z) / dz;
             hit = t > (double)r->minDistance && t <= (double)r->maxDistance &&
-                  (double)r->origin.x + t * (double)r->direction.x < 0.0;
+                  (s_twoWalls || (double)r->origin.x + t * (double)r->direction.x < 0.0);
             double u = (-7.0 - (double)r->origin.z) / dz;
             hit = hit || (u > (double)r->minDistance && u <= (double)r->maxDistance);
         }
@@ -58,10 +62,11 @@ static void ClosestHit(const maudRay* rays, uint32_t count, maudRayHit* hits, vo
         }
         double t = (-5.0 - (double)r->origin.z) / dz;
         double least = s_careless ? 0.0 : (double)r->minDistance;
-        if (t >= least && t <= (double)r->maxDistance &&
-            (double)r->origin.x + t * (double)r->direction.x < 0.0)
+        bool left = (double)r->origin.x + t * (double)r->direction.x < 0.0;
+        if (t >= least && t <= (double)r->maxDistance && (left || s_twoWalls))
         {
             hits[i].distance = (float)t;
+            hits[i].material = left ? 0 : 1;
             continue;
         }
         double u = (-7.0 - (double)r->origin.z) / dz;
@@ -188,6 +193,48 @@ static void TestWalk(void)
     maudDestroySpatializer(s);
 }
 
+// A volumetric source between the two planes moves from x = 1.2 to -1.2,
+// past the half-wall's edge or from behind one wall to behind the other.
+// Its level (the direct effect's middle band) falls from the first
+// figure to the second and never by more than `most` a step.
+static void Pass(maudSpatializer* s, maudSourceId id, float from, float to, float most)
+{
+    float previous = from;
+    float drop = 0.0f;
+    bool steady = true;
+    for (int i = 0; i <= 48; ++i)
+    {
+        maudDirectResult r = Result(s, id, 1.2f - 0.05f * (float)i, -6.0f);
+        float level = (1.0f - r.occlusion) + r.occlusion * r.transmission[1];
+        CHECK(i > 0 || fabsf(level - from) < 1e-6f, "the level it starts at");
+        steady = steady && level <= previous + 1e-6f;
+        drop = fmaxf(drop, previous - level);
+        previous = level;
+    }
+    printf("from %.2f to %.2f: %.3f the largest step\n", (double)from, (double)to, (double)drop);
+    CHECK(steady, "the level only falls");
+    CHECK(drop < most, "and never jumps");
+    CHECK(fabsf(previous - to) < 1e-6f, "the level it ends at");
+}
+
+static void TestEdge(void)
+{
+    maudSpatializer* s = Create(4, false, true);
+    maudSourceDef def = maudDefaultSourceDef();
+    def.occlusion = maud_occlusionVolumetric;
+    def.occlusionRadius = 0.9f;
+    def.occlusionSamples = 64;
+    maudSourceId id = {0, 0};
+    CHECK(maudCreateSource(s, &def, &id) == maud_success, "a volumetric source");
+    // A walk to the centre alone jumps by 0.3 where the edge crosses it.
+    Pass(s, id, 1.0f, 0.4f, 0.06f);
+    // By eight walks a step of the mean is 0.05; the centre's jumps by 0.4.
+    s_twoWalls = true;
+    Pass(s, id, 0.8f, 0.4f, 0.16f);
+    s_twoWalls = false;
+    maudDestroySpatializer(s);
+}
+
 static void TestSplit(void)
 {
     enum
@@ -269,6 +316,7 @@ static void TestMaterials(void)
 int main(void)
 {
     TestWalk();
+    TestEdge();
     TestSplit();
     TestMaterials();
     return s_failures == 0 ? 0 : 1;

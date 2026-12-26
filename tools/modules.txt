@@ -128,7 +128,7 @@ scene_state: bvh
 simd:
 spatializer: air_absorption allocator direct_step fpenv host_tasks occlusion pathing probe_sets reflections reverb_estimate spatializer_state transmission
 spatializer_paths: bake_file fpenv pathing probe_bake probe_graph probe_sets reflections reverb_estimate spatializer_state
-spatializer_state: pathing probe_sets reflections reverb_estimate
+spatializer_state: pathing probe_sets reflections reverb_estimate transmission
 speaker_decoder: allocator overlap spherical_harmonics
 speaker_panner: allocator overlap ramp ramp_mix spherical_harmonics
 spectrum: allocator flush portable_math real_fft
