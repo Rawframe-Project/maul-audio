@@ -98,3 +98,17 @@ float maudOcclusionOf(maudOcclusionMethod method, uint32_t samples, const uint8_
     // A source that sees none of its sphere is buried: fully occluded.
     return valid > 0 ? (float)hidden / (float)valid : 1.0f;
 }
+
+uint32_t maudHiddenPoints(uint32_t samples, const uint8_t* occluded, uint32_t most,
+                          uint32_t* hidden)
+{
+    uint32_t count = 0;
+    for (uint32_t i = 0; i < samples && count < most; ++i)
+    {
+        if (occluded[2 * i] == 0 && occluded[2 * i + 1] != 0)
+        {
+            hidden[count++] = i;
+        }
+    }
+    return count;
+}
