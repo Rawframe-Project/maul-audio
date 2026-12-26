@@ -14,13 +14,13 @@ No dependencies beyond the platform's own audio API. MIT.</p>
 
 <p align="center"><a href="docs/user/getting-started.md">Get started</a> · <a href="docs/user/spatial-audio.md">Spatial audio</a> · <a href="docs/user/devices-and-streams.md">Devices and streams</a> · <a href="https://rawframe-project.github.io/maul-audio/">Documentation</a></p>
 
-A click from a loudspeaker, as each ear hears it. The far ear gets it later and quieter, and that is how a listener with headphones knows where a sound is. Maul Audio computes both signals; the lines are what it gave for every place the loudspeaker stands.
+A click from a loudspeaker, as each ear hears it. The far ear gets it later and quieter, and that is how a listener with headphones knows where a sound is. Maul Audio computes both signals; the lines are what it gave for every place the loudspeaker stands. Blender drew the head and the loudspeaker.
 
 ## What a wall takes away
 
 <img src="docs/media/wall.webp" width="100%" alt="A concrete slab rolls between a loudspeaker and a dummy head. While the path is clear, both ears get a strong click. With the concrete between them, both lines go almost flat and the numbers read 16 dB less, and 24 dB less above 4 kHz. Then the slab rolls back and the click returns.">
 
-The library traces the slab in its own scene and finds that it hides the loudspeaker, then the same click goes through with what the slab lets pass. It gets quieter, and the highs go first, so it sounds dull as well as far. How much a material lets through is the program's choice: here 30 % of the lows, 10 % of the mids and 2 % of the highs. The library can trace your level with its own ray tracer, or ask yours.
+The library traces the slab in its own scene and finds that it hides the loudspeaker, then the same click goes through with what the slab lets pass. It gets quieter, and the highs go first, so it sounds dull as well as far. How much a material lets through is the program's choice: here 30 % of the lows, 10 % of the mids and 2 % of the highs. The library can trace your level with its own ray tracer, or ask yours. Blender drew this scene too; the lines and the numbers come from the library's output.
 
 ## See it move
 
@@ -34,6 +34,8 @@ The library traces the slab in its own scene and finds that it hides the loudspe
 <td width="50%"><img src="docs/media/beats.webp" width="100%" alt="A drum loop scrolls past a line. A mark stands on every beat the library found, and a square lights up with each one. The tempo reads 111.8 beats per minute."><br><b>Beats.</b> Tempo, beats and loudness of a whole track, measured ahead of time.</td>
 </tr>
 </table>
+
+Maul Audio computed what these four and the curves below show, and small scripts drew it. The outputs in the second one are made up, on the library's offline backend.
 
 ## How a direction sounds
 
