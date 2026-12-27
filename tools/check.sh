@@ -154,7 +154,7 @@ labels_for() {
     name=$(basename "$1")
     name=${name%.*}
     case "$1" in
-    *.md | LICENSE | .github/* | tools/check_*.py | tools/build_docs.py | tools/gen_api.py | \
+    *.md | LICENSE | LICENSES/* | .github/* | tools/check_*.py | tools/build_docs.py | tools/gen_api.py | \
         tools/cost_table.py | java/* | samples/* | bench/* | test/corpus/* | \
         test/fuzz_* | test/web/* | test/ios/* | test/android/* | data/hrtf/apache-2.0/*) ;;
     docs/user/*) echo guide ;;

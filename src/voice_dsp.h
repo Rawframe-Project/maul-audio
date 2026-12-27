@@ -1,7 +1,13 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-Cephes
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright 1984, 1987, 1989 by Stephen L. Moshier (Cephes)
 //
 // Small pieces of the voice processors: biquad filters and levels.
+//
+// Altered from the Cephes Math Library's expf.c.
+// Theirs: the polynomial of maudVoiceExp, and ln 2 in two parts.
+// Ours: everything else.
+// Their license is in LICENSES/LicenseRef-Cephes.txt.
 
 #ifndef MAUL_AUDIO_SRC_VOICE_DSP_H
 #define MAUL_AUDIO_SRC_VOICE_DSP_H
@@ -146,11 +152,6 @@ static inline float maudLogLsaGain(float xi, float v)
     float logarithm = maudVoiceLog(small ? w * w / v : w);
     return small ? 0.5f * (logarithm + polynomial) : logarithm + 0.5f * tail;
 }
-
-// The exponential integral E1(x) for x > 0, as the log-spectral
-// amplitude gain takes it: its series below 3 at a fixed degree, its
-// continued fraction above; within 2e-13 of its value.
-double maudExpIntegral(double x);
 
 // The level below which a frame counts as silence.
 #define MAUD_FLOOR_DBFS (-100.0f)

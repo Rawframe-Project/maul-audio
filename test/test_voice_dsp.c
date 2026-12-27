@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
 //
-// The voice parts' shared DSP (whitebox): the exponential integral E1
-// within 1e-12 of its value (computed to 60 digits) from 1e-4 to 30, on
-// both sides of each change of its series' degree and of its hand-over
-// to the continued fraction at 3; a level in dBFS, silence at the floor; a high-pass and a
-// band-pass biquad, after a second of noise at 48 kHz, through ten seconds of silence flushed every
-// 10 ms: their states never subnormal, and zero at the end.
+// The voice parts' shared DSP (whitebox): a level in dBFS, silence at the
+// floor; a high-pass and a band-pass biquad, after a second of noise at
+// 48 kHz, through ten seconds of silence flushed every 10 ms: their states
+// never subnormal, and zero at the end; the float exponential, logarithm
+// and log-spectral gain against binary64, the gain's exponential integral
+// by quadrature, itself checked against values computed to 60 digits.
 
 #include "test_harness.h"
 #include "voice_dsp.h"
@@ -38,10 +38,44 @@ static bool Decays(maudBiquad* filter)
     return normal && filter->z1 == 0.0f && filter->z2 == 0.0f;
 }
 
+// The exponential integral E1(v), the integral of e^-t / t from v on.
+// With t = e^u it is the integral of exp(-e^u) over u from ln v on, smooth
+// everywhere, taken here by Simpson's rule in steps of 1 / STEPS: s_beyond
+// holds it from each step on, summed from the top, where it is under 1e-25.
+#define STEPS   1024
+#define LOWEST  (-24)
+#define HIGHEST 4
+static double s_beyond[(HIGHEST - LOWEST) * STEPS + 1];
+
+static double Panel(double from, double to)
+{
+    double middle = 0.5 * (from + to);
+    return (to - from) / 6.0 * (exp(-exp(from)) + 4.0 * exp(-exp(middle)) + exp(-exp(to)));
+}
+
+static void SetupIntegral(void)
+{
+    for (int i = (HIGHEST - LOWEST) * STEPS - 1; i >= 0; --i)
+    {
+        double from = LOWEST + (double)i / STEPS;
+        s_beyond[i] = s_beyond[i + 1] + Panel(from, from + 1.0 / STEPS);
+    }
+}
+
+static double ExpIntegral(double v)
+{
+    double u = log(v);
+    if (u >= HIGHEST)
+    {
+        return 0.0;
+    }
+    int next = (int)ceil((u - LOWEST) * STEPS);
+    return s_beyond[next] + Panel(u, LOWEST + (double)next / STEPS);
+}
+
 int main(void)
 {
-    // Each side of each change of degree (1e-4, 0.01, 0.1, 1) and of the
-    // hand-over to the continued fraction (3).
+    SetupIntegral();
     const double x[18] = {0.0000999, 0.0001, 0.001, 0.0099, 0.01, 0.0999, 0.1, 0.5,  0.999,
                           1.0,       1.001,  2.0,   2.999,  3.0,  3.001,  5.0, 10.0, 30.0};
     const double want[18] = {8.6342251049132859,    8.6332247045747046,     6.331539364136149,
@@ -53,10 +87,10 @@ int main(void)
     double worst = 0.0;
     for (int i = 0; i < 18; ++i)
     {
-        worst = fmax(worst, fabs(maudExpIntegral(x[i]) / want[i] - 1.0));
+        worst = fmax(worst, fabs(ExpIntegral(x[i]) / want[i] - 1.0));
     }
-    printf("E1: worst %.2e relative\n", worst);
-    CHECK(worst < 1e-12, "E1 within 1e-12");
+    printf("the reference E1: worst %.2e relative\n", worst);
+    CHECK(worst < 1e-8, "the reference E1 within 1e-8");
     CHECK(maudLevelDbfs(0.0) == MAUD_FLOOR_DBFS && fabsf(maudLevelDbfs(1.0)) < 1e-4f &&
               fabsf(maudLevelDbfs(0.01) + 20.0f) < 1e-4f,
           "levels in dBFS, silence at the floor");
@@ -106,8 +140,8 @@ int main(void)
             float xi = (float)pow(10.0, -2.6 + 6.6 * (double)i / 1000.0);
             float gamma = (float)pow(10.0, -4.0 + 10.0 * (double)j / 1000.0);
             float v = gamma * xi / (1.0f + xi);
-            double reference = log((double)xi / (1.0 + (double)xi)) +
-                               0.5 * maudExpIntegral(fmax((double)v, 1e-10));
+            double reference =
+                log((double)xi / (1.0 + (double)xi)) + 0.5 * ExpIntegral(fmax((double)v, 1e-10));
             worstGain = fmax(worstGain, fabs((double)maudLogLsaGain(xi, v) - reference));
         }
     }

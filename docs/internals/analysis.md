@@ -26,7 +26,7 @@ The signal analyzer ([analysis.c](../../src/analysis.c)) is base code for the sa
 
 Each frame goes through three measurements:
 
-- **Loudness.** Each channel through the K filter of BS.1770-4, a high shelf then a high pass in double, their coefficients worked out for the rate by the bilinear transform of the analog prototypes whose transforms at 48 kHz are the recommendation's. The weighted squares add into 100 ms segments, which end at `floor((k + 1) * rate / 10)` frames, so a rate that is not a multiple of 10 still steps exactly. Every segment's energy is kept.
+- **Loudness.** Each channel through the K filter of BS.1770-4, a high shelf then a high pass in double, their coefficients worked out for the rate by the bilinear transform of the analog prototypes whose transforms at 48 kHz are the recommendation's (libebur128's design). The weighted squares add into 100 ms segments, which end at `floor((k + 1) * rate / 10)` frames, so a rate that is not a multiple of 10 still steps exactly. Every segment's energy is kept.
 - **Peaks.** The highest sample, and the highest value of a Hann-windowed sinc interpolator of 16 taps a phase at four times the rate (twice from 96 kHz, none from 192 kHz), each phase scaled to unit gain at 0 Hz.
 - **Onsets.** A spectrum analyzer with a transform of the largest power of two within a sixteenth of a second, a hop of a hundredth of a second rounded to frames, and quarter-octave bands from 62.5 Hz to 16 kHz or half the rate. At each hop each band's level is taken in dB above a -100 dB floor, and the rises over the last hop's add into the hop's flux.
 
@@ -40,7 +40,7 @@ Saving works from what feeding kept, and leaves it as it was, so frames may foll
 - **Novelty.** Each hop's flux less the mean flux of the hops within half a second, held at 0 from below, divided by its mean over the signal.
 - **Onsets.** A hop whose novelty reaches the threshold, is above the 3 hops before it and at least the 3 after.
 - **Tempo.** The autocorrelation of the novelty, less its mean and divided by the pairs it sums, at each whole lag the tempo range allows, weighed by a preference for 120 beats a minute that halves at about 1.2 octaves either side (Ellis, 2007); the best lag, moved by a parabola through it and its neighbours. The confidence is its autocorrelation over the novelty's variance, held between 0 and 1.
-- **Beats.** Ellis's dynamic programming: each hop scores its novelty, over its standard deviation, plus the best score of a hop half a period to two periods back, less 100 times the square of the log of the step over the period; the last beat is the best score in the last period, and the links back give the others. Beats at either end weaker than half the beats' root mean square novelty are dropped.
+- **Beats.** Ellis's dynamic programming, with librosa's constants and trimming: each hop scores its novelty, over its standard deviation, plus the best score of a hop half a period to two periods back, less 100 times the square of the log of the step over the period; the last beat is the best score in the last period, and the links back give the others. Beats at either end weaker than half the beats' root mean square novelty are dropped.
 
 A hop's onset or beat is placed at the middle of its newest hop of frames: on log levels, the rise of a sharp attack is greatest at the first hop whose window holds it, however little of the window's weight lies there.
 

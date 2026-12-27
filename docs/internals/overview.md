@@ -39,4 +39,25 @@ The effects are standalone objects with no shared state: an HRTF set, a binaural
 - [Spatial rendering](spatial-rendering.md), [Propagation](propagation.md), [File formats](file-formats.md): the Spatial part.
 - [Maul conventions](maul-conventions.md): the family's rules on naming, errors, memory, threads and the ABI.
 
+## Where the code comes from
+
+These files are altered versions of other projects' code. Each opens with both copyright lines, both license identifiers, and what is theirs and what is ours.
+
+| Source and license | Files in `src/` |
+|---|---|
+| SpeexDSP, BSD 3-Clause (`LICENSES/BSD-3-Clause-speexdsp.txt`) | `echo_filter.c`; `echo_canceller.c` (the notch and the pre-emphasis); `echo_suppressor.c` (the speech probabilities and the floor) |
+| WebRTC, BSD 3-Clause (`LICENSES/BSD-3-Clause-webrtc.txt`, `LICENSES/PATENTS-webrtc.txt`) | `gain_control.c` (the speech level and the gain's steps); `vad_core.c` (the bands, their weights and the decision) |
+| Steam Audio, Apache License 2.0 (`LICENSES/Apache-2.0-steam-audio.txt`) | `occlusion.c` (the volumetric share); `direct_effect.c` (directivity and the band gains); `band_eq.c` (the bands and the filters' places); `path_refine.c` (diffraction); `reverb_estimate.c` (what a hit reflects) |
+| Spherical Harmonics and Resonance Audio, Apache License 2.0 (`LICENSES/Apache-2.0-google.txt`) | `ambisonic_rotation.c` |
+| libebur128, MIT (`LICENSES/MIT-libebur128.txt`) | `analysis.c` (the K filter's design) |
+| librosa, ISC (`LICENSES/ISC-librosa.txt`) | `analysis_rhythm.c` (the search for beats) |
+| Cephes (`LICENSES/LicenseRef-Cephes.txt`) | `voice_dsp.h` (the exponential's constants) |
+| fdlibm (`LICENSES/SunPro-fdlibm.txt`) | `portable_math.c` (the split of ln 2 and pi / 2) |
+
+The rest is this library's own code, some of it written from published methods, which the files name. The two task hooks (`enqueueTask`, `finishTask`) have the shape of Box2D v3's, an idea and no code.
+
+Whoever passes the library on, as source or inside a program, passes on `LICENSE` and all of `LICENSES/` with it. `cmake --install` puts them in `share/licenses/maul-audio/`, and the package test checks that none is missing.
+
+## What may use what
+
 [tools/modules.txt](../../tools/modules.txt) states which module may use which, and `tools/check_modules.py` enforces it.

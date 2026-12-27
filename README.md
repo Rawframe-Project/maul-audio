@@ -86,4 +86,15 @@ Issues are welcome. Pull requests are accepted for issues a maintainer has appro
 
 ## License
 
-MIT; see [LICENSE](LICENSE). The default HRTF set in `data/hrtf/` is made from the SADIE II database (University of York) under the Apache License 2.0; `data/hrtf/sadie2-ku100.notice.txt` carries its notice. `tools/sofa_to_maudhrtf.py` and `tools/near_field_table.py` use numpy and h5py (BSD 3-Clause); nothing outside the platform's own libraries is linked into the library.
+Maul Audio is under the [MIT license](LICENSE). Some of its source files are altered versions of other projects' code and stay under those projects' licenses too. Each says at its top what is theirs and what is ours; [overview.md](docs/internals/overview.md#where-the-code-comes-from) lists them.
+
+- The echo canceller follows [SpeexDSP](https://gitlab.xiph.org/xiph/speexdsp), copyright Jean-Marc Valin and Epic Games, under the BSD 3-Clause license.
+- The gain control and the voice detector follow [WebRTC](https://webrtc.googlesource.com/src), copyright the WebRTC project authors, under the BSD 3-Clause license, with a patent grant beside it.
+- Volumetric occlusion, the direct effect's gains and equalizer bands, diffraction and the reflections off a surface follow [Steam Audio](https://github.com/ValveSoftware/steam-audio), copyright Valve Corporation, under the Apache License 2.0.
+- The rotation of an ambisonic bed follows Google's [Spherical Harmonics](https://github.com/google/spherical-harmonics) and [Resonance Audio](https://github.com/resonance-audio/resonance-audio), copyright Google Inc., under the Apache License 2.0.
+- The loudness filter follows [libebur128](https://github.com/jiixyj/libebur128), copyright Jan Kokemüller, under the MIT license; the search for beats follows [librosa](https://github.com/librosa/librosa), copyright the librosa development team, under the ISC license.
+- A few constants of the math functions are those of Stephen L. Moshier's [Cephes](https://www.netlib.org/cephes/) and Sun Microsystems' [fdlibm](https://www.netlib.org/fdlibm/).
+
+If you pass the library on, as source or inside a program, pass on `LICENSE` and the texts in [LICENSES/](LICENSES) with it. An installed package has them all in `share/licenses/maul-audio/`.
+
+The default HRTF set in `data/hrtf/` is made from the SADIE II database (University of York) under the Apache License 2.0; `data/hrtf/sadie2-ku100.notice.txt` carries its notice. `tools/sofa_to_maudhrtf.py` and `tools/near_field_table.py` use numpy and h5py (BSD 3-Clause); nothing outside the platform's own libraries is linked into the library.
