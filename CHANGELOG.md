@@ -5,6 +5,21 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every file format.
 
+## [0.11.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.10.0...v0.11.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **spatializer:** a volumetric source with transmission sounds otherwise where it is partly hidden: quieter where the line to its center is clear, and the mean of the walls where several hide it. A level tuned by ear against the old jump may need another look.
+
+### Fixed
+
+* credit the code that follows other projects ([#475](https://github.com/Rawframe-Project/maul-audio/issues/475)) ([eebede2](https://github.com/Rawframe-Project/maul-audio/commit/eebede207a2e7b216c8913e2cdb7404160535df0))
+* **pipewire:** lose the connection when a round trip cannot be asked ([#457](https://github.com/Rawframe-Project/maul-audio/issues/457)) ([3028e76](https://github.com/Rawframe-Project/maul-audio/commit/3028e7682a0d48b4a81aaa7e700b88de84b43fe2))
+* **pipewire:** read the defaults again after the devices change ([#453](https://github.com/Rawframe-Project/maul-audio/issues/453)) ([28a41f3](https://github.com/Rawframe-Project/maul-audio/commit/28a41f35a0e5497486c9b57bb109d5cd3160195b))
+* **pulse:** read the defaults again after the devices change ([#455](https://github.com/Rawframe-Project/maul-audio/issues/455)) ([d193390](https://github.com/Rawframe-Project/maul-audio/commit/d19339067735b5dffc2dbe7492dca2f2489adf2e))
+* **spatializer:** pass a source's hidden part by what hides it ([#472](https://github.com/Rawframe-Project/maul-audio/issues/472)) ([98ac06b](https://github.com/Rawframe-Project/maul-audio/commit/98ac06b2c3ec01f43cda87cab191bb17a2328372))
+
 ## [0.10.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.9.0...v0.10.0) (2026-12-05)
 
 0.10.0 lets the direct effect run at any rate from 8 kHz up, where it needed 32 kHz at least, so air absorption, occlusion and directivity work at a mixer's rate, a browser's included. From 32 kHz up it filters exactly as before. It also fixes a data race on a stream's rate when the stream follows the default to a device at another rate. Rebuild against it: a def made with 0.9.0's headers carries 0.9.0's version, which the library refuses.
