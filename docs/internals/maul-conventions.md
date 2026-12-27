@@ -148,7 +148,8 @@ The libraries are one product family: a program may link several of them, and a 
 
 ## Outside code and data
 
-- No code is copied or adapted from other projects. Algorithms from the literature are implemented from their published descriptions, cited where the library's internals pages explain them.
+- No new code is copied or adapted from other projects. Algorithms from the literature are implemented from their published descriptions, cited where the library's internals pages explain them.
+- A file that follows another project's code all the same, from before this rule, names it: that project's copyright line beside ours, both licenses in its SPDX line, and a sentence on what is theirs and what is ours. The license's text stands under `LICENSES/` in the same request, with that project's own copyright line and, where it has one, its `NOTICE`, and the README's license section names the project. An install and the release archive carry `LICENSE` and all of `LICENSES/`. "No outside code" is said only by a library whose files were compared with the sources they could come from.
 - A library takes no dependencies beyond the platform's own APIs and the system libraries its overview names. Tests, benchmarks and test-only harnesses may use outside libraries as oracles; they are never linked into the library.
 - Data from outside (the Unicode Character Database, a gamepad mapping database) is kept exactly as published in a directory listed in `tools/external-dirs.txt`, with a `README.md` naming the source, version, license and SHA-256 of every file. The source checks skip it.
 

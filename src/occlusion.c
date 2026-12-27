@@ -1,10 +1,18 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Apache-2.0
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright 2017-2023 Valve Corporation. (Steam Audio)
 //
 // Occlusion rays (occlusion.h). Rays are built in double from world
 // positions and handed over as unit directions with their lengths; a ray
 // of no length (a listener at the source) points ahead and has length 0,
 // which no hit can fall within.
+//
+// Altered from Steam Audio's direct_simulator.cpp.
+// Theirs: the volumetric share: of the points in a sphere that the source
+// sees, those the listener does not.
+// Changed: C, rays asked for in batches, other sample points. The list of
+// hidden points is ours.
+// Their license is in LICENSES/Apache-2.0-steam-audio.txt.
 
 #include "occlusion.h"
 

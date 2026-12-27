@@ -2,7 +2,7 @@
 
 The four processors in `maul-audio/voice.h` are for programs that capture speech where the platform offers no processing, or offers processing a program cannot rely on. Each is a standalone object with no context, works on any frame count with results that do not depend on how the frames are cut, and allocates only when it is made. They share small parts ([voice_dsp.h](../../src/voice_dsp.h): biquads, levels) and the detector's analysis ([vad_core.h](../../src/vad_core.h)).
 
-The detector, gain control and suppressor follow the designs WebRTC's processing uses; the echo canceller was measured against Speex's on the AEC Challenge's synthetic clips. The source files name the papers each algorithm comes from.
+The detector and the gain control follow WebRTC's code, and the echo canceller, with its suppressor, follows SpeexDSP's; it was measured against Speex's on the AEC Challenge's synthetic clips. The noise suppressor is written from the papers its source names. [Where the code comes from](overview.md#where-the-code-comes-from) lists what is whose.
 
 ## Frame independence
 
@@ -10,11 +10,11 @@ Every processor works in fixed frames internally (a hundredth of the rate's fram
 
 ## The voice detector
 
-[vad_core.c](../../src/vad_core.c) follows the classic band-energy design: six band levels from band-pass filters after a high-pass, each against its own noise floor, the minimum of its smoothed level over 1.5 s. A frame is speech when the weighted mean of the bands' margins over their floors passes a global threshold, or when one band above 250 Hz passes a local one (rumble lives below 250 Hz, and voice is never only there). The decision turns on after an onset and stays on for the hangover. `aggressiveness` raises the thresholds. The detector listens to the channels' mean.
+[vad_core.c](../../src/vad_core.c) takes its bands, their weights and its two thresholds' decision from WebRTC's detector: six band levels from band-pass filters after a high-pass, each against its own noise floor, the minimum of its smoothed level over 1.5 s. A frame is speech when the weighted mean of the bands' margins over their floors passes a global threshold, or when one band above 250 Hz passes a local one (rumble lives below 250 Hz, and voice is never only there). The decision turns on after an onset and stays on for the hangover. `aggressiveness` raises the thresholds. The detector listens to the channels' mean.
 
 ## The gain control
 
-[gain_control.c](../../src/gain_control.c) is an adaptive digital controller. At each 10 ms frame the detector's analysis says how confident it is of speech; the speech level is a weighted average over confident frames, reliable after twelve in a row. That level sets a target gain, capped so the noise floor stays under its ceiling, and the gain moves toward it by a bounded step per second, rising only after twelve confident frames in a row, so it never pumps up the noise between words. The gain ramps linearly across the next frame, and a peak limiter keeps every sample under -1 dBFS. It adds no delay: the gain follows what the frames before showed.
+[gain_control.c](../../src/gain_control.c) is an adaptive digital controller after WebRTC's AGC2. At each 10 ms frame the detector's analysis says how confident it is of speech; the speech level is a weighted average over confident frames, reliable after twelve in a row. That level sets a target gain, capped so the noise floor stays under its ceiling, and the gain moves toward it by a bounded step per second, rising only after twelve confident frames in a row, so it never pumps up the noise between words. The gain ramps linearly across the next frame, and a peak limiter keeps every sample under -1 dBFS. It adds no delay: the gain follows what the frames before showed.
 
 ## The noise suppressor
 

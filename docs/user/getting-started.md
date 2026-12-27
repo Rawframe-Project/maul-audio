@@ -26,6 +26,8 @@ target_link_libraries(app PRIVATE maul-audio::maul-audio)
 
 or with pkg-config as `maul-audio` (add `--static` for the static library). `samples/minimal` is such a program, a project that knows only the installed package.
 
+Some of the library's code is altered from other projects' ([README](../../README.md#license)). A program that ships with Maul Audio inside ships its license texts too; the package has them in `share/licenses/maul-audio/`, and the repository in `LICENSE` and `LICENSES/`.
+
 ## Build options
 
 | Option | Default | What it does |

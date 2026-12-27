@@ -1,5 +1,6 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Apache-2.0
 // Copyright (c) 2026 Sirac Ozmen
+// Copyright 2017-2023 Valve Corporation. (Steam Audio)
 //
 // Direct effects. A call's band gains are air absorption times
 // directivity times (1 - occlusion) + occlusion * transmission; the
@@ -11,6 +12,15 @@
 // skipped. At a rate whose equalizer has two bands the high band is
 // above what the rate holds: it takes no part in the loudest band, and
 // its target is 0 dB.
+//
+// Altered from Steam Audio's direct_effect.cpp, eq_effect.cpp and
+// directivity.cpp.
+// Theirs: the weighted dipole, a band's gain from air, occlusion and
+// transmission, the loudest band moved into the overall gain, and the floor
+// of 24 dB below it.
+// Changed: C, a directivity per band, targets in dB, rates with two bands.
+// The ramps and the refitting are ours.
+// Their license is in LICENSES/Apache-2.0-steam-audio.txt.
 
 #include "air_absorption.h"
 #include "allocator.h"

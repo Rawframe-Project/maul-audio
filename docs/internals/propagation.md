@@ -39,13 +39,13 @@ Triangles are hit by the watertight test of Woop, Benthin and Wald ([watertight.
 For each source, the step computes distance, direction in the listener's frame and directivity from the poses ([direct_step.h](../../src/direct_step.h)), then occlusion ([occlusion.h](../../src/occlusion.h)):
 
 - **One ray**: from the listener to the source, occluded or not.
-- **Volumetric**: sample points in a sphere around the source; for each, does the source see it, and does the listener? The occlusion is the share of the points the source sees that the listener does not, so a large source fades out behind an edge instead of switching off.
+- **Volumetric**, as Steam Audio does it: sample points in a sphere around the source; for each, does the source see it, and does the listener? The occlusion is the share of the points the source sees that the listener does not, so a large source fades out behind an edge instead of switching off.
 
 An occluded source that asks for transmission is then walked ([transmission.h](../../src/transmission.h)): from the listener towards the source, one closest hit at a time, each surface crossed multiplying the transmission by its material's, up to `maxSurfaces`. A volumetric source is walked to the points hidden from the listener instead, the first 8 of them, and passes the mean of what the walks pass: the hidden share then passes by what hides it, whether or not the straight line to the centre is clear. The points' sequence covers the sphere evenly at every length, so its first hidden points spread over the whole hidden part, and a point that turns hidden or clear changes one of the 8 at most, so the mean moves in small steps. Behind one material the mean is exact. A source that sees none of its points is walked to its centre. Every query starts at the listener with its minimum distance just past the last surface, rather than at the last hit, so no offset accumulates over the walk.
 
 ## Reverberation estimates
 
-An estimate ([reverb_estimate.c](../../src/reverb_estimate.c)) traces rays from the listener in directions on a Fibonacci lattice. At each hit, a shadow ray back to the listener adds the energy the surface reflects toward it (a Lambert share for scattering and a specular lobe for the rest, over the distance's spread and the air's absorption) into 10 ms bins per band; the ray continues mirrored or, with the scattering's probability, diffusely, until each band has lost 40 dB, the bins end or the bounces run out. Each band's histogram is integrated backwards (Schroeder's method) and the decay fitted from -5 to -25 dB.
+An estimate ([reverb_estimate.c](../../src/reverb_estimate.c)) traces rays from the listener in directions on a Fibonacci lattice. At each hit, a shadow ray back to the listener adds the energy the surface reflects toward it (a Lambert share for scattering and a specular lobe for the rest, over the distance's spread and the air's absorption) into 10 ms bins per band; the ray continues mirrored or, with the scattering's probability, diffusely, until each band has lost 40 dB, the bins end or the bounces run out. What a hit reflects follows Steam Audio's reflections. Each band's histogram is integrated backwards (Schroeder's method) and the decay fitted from -5 to -25 dB.
 
 Where a band's decay bends (a room fed through a door by a livelier one), the fit finds two slopes and reports the slower as the tail. The estimate also gives the send level and delay that make the reverb's energy match the traced energy: at 100 ms without reflections, or where the reflections' response ends with them.
 
@@ -63,7 +63,7 @@ Pathing ([pathing.h](../../src/pathing.h)) gives an occluded source a way around
 
 1. **Search** ([path_search.h](../../src/path_search.h)). Each end attaches to the nearest probes it sees within the set's range, and Dijkstra's search runs over the links. Links the step finds blocked (a door closed since the set was made) are left out and the search runs again, three times at most.
 2. **Refine** ([path_refine.h](../../src/path_refine.h)). Vertices whose neighbours see each other are dropped; each remaining vertex slides along its legs while the other leg stays visible, then a pattern search moves it while that shortens the path and both legs stay visible. Around corners and through doors this lands vertices on the edges a probe graph only comes near.
-3. **Diffract.** Each corner attenuates per band as a half-plane does in the uniform theory of diffraction, and a path's corners multiply.
+3. **Diffract.** Each corner attenuates per band as a half-plane does in the uniform theory of diffraction (the coefficient follows Steam Audio's), and a path's corners multiply.
 
 The result's distance becomes the path's length; its direction and directivity blend the path's with the straight line's by the energy each brings; its transmission per band is the energy sum of what diffracts around and what passes through, at most 1.
 
