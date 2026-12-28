@@ -8,6 +8,7 @@
 #define MAUL_AUDIO_SRC_PULSE_CORE_H
 
 #include "context_core.h"
+#include "opening.h"
 #include "pulse_api.h"
 #include "worker.h"
 
@@ -91,6 +92,11 @@ typedef struct maudPulseStream
     pa_context* context;
     pa_stream* stream;
     maudWorker worker;
+    // A rebuild under way (opening.h).
+    maudOpening opening;
+    // The device the stream connects to, or NULL for the server's
+    // default.
+    const char* target;
     // Asks the thread to return; set by the control thread.
     atomic_bool quit;
     // Set by the thread as it returns on its own: the server ended the
@@ -118,9 +124,9 @@ struct maudPulse
     // key can be, is kept as none.
     char* defaultNames[2];
     size_t nameBytes;
-    // The name a stream connects to, a key and ".monitor", built on the
-    // control thread.
-    char* target;
+    // The names the streams connect to, a key and ".monitor", targetBytes
+    // each, built on the control thread.
+    char* targets;
     size_t targetBytes;
     size_t bytes;
     // Whether libpulse's port structures have their type: 14.0 or later.

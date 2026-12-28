@@ -7,8 +7,13 @@
 // streams, so only pull mode exists. A device the host makes refuse
 // streams refuses them here, as a platform's open would.
 
+#include "backend_offline.h"
+
 #include "backend.h"
+#include "clock.h"
+#include "context.h"
 #include "device.h"
+#include "follow.h"
 
 #define OFFLINE_MIN_RATE 8000u
 #define OFFLINE_MAX_RATE 384000u
@@ -52,17 +57,53 @@ static maudResult OpenContext(maudContext* context)
     return AddStartingDevice(context, maud_directionInput, "Offline input", "offline-input");
 }
 
-// What the device whose info a stream opens on refuses it with.
-static maudResult RefusalOf(const maudContext* context, const maudDeviceInfo* device)
+// What the device a stream is on refuses it with.
+static maudResult RefusalOf(const maudContext* context, const maudStreamSlot* slot)
 {
-    for (uint32_t i = 0; device != nullptr && i < context->devices.capacity; ++i)
+    const maudDeviceSlot* device = maudFindDevice(context, slot->core.binding.current);
+    return device != nullptr ? device->refusal : maud_success;
+}
+
+static maudResult AttachStream(maudContext* context, maudStreamSlot* slot)
+{
+    return RefusalOf(context, slot);
+}
+
+// Holds each stream on a refusing device as a failed reopen does and, with
+// release, lets go one held so whose device takes it again.
+static void Apply(maudContext* context, bool release)
+{
+    int64_t now = maudNowNanoseconds();
+    for (uint32_t i = 0; i < context->streams.capacity; ++i)
     {
-        if (&context->devices.slots[i].info == device)
+        maudStreamSlot* slot = &context->streams.slots[i];
+        const maudStreamBinding* binding = &slot->core.binding;
+        if (!slot->live || binding->current.index1 == 0)
         {
-            return context->devices.slots[i].refusal;
+            continue;
+        }
+        bool refused = RefusalOf(context, slot) != maud_success;
+        if (refused && binding->suspension == maud_suspendNone)
+        {
+            maudReportReopen(context, slot, false, now);
+        }
+        else if (!refused && release && binding->suspension == maud_suspendPlatform)
+        {
+            maudReportReopen(context, slot, true, now);
         }
     }
-    return maud_success;
+}
+
+void maudApplyRefusals(maudContext* context)
+{
+    Apply(context, true);
+}
+
+// Holds a stream the host let go on a refusing device, as a native
+// backend's drain finds one it cannot open.
+static void Pump(maudContext* context)
+{
+    Apply(context, false);
 }
 
 static maudResult OpenStream(const maudContext* context, const maudStreamDef* def,
@@ -71,11 +112,6 @@ static maudResult OpenStream(const maudContext* context, const maudStreamDef* de
     if (def->mode != maud_modePull || def->ratePolicy == maud_ratePlatformConverted)
     {
         return maud_errorUnsupported;
-    }
-    maudResult refusal = RefusalOf(context, device);
-    if (refusal != maud_success)
-    {
-        return refusal;
     }
     uint32_t native = device != nullptr ? device->nativeSampleRate : context->def.offlineSampleRate;
     uint32_t rate = def->ratePolicy == maud_rateNative ? native : def->sampleRate;
@@ -103,9 +139,9 @@ static const maudBackend s_offline = {
     .kind = maud_backendOffline,
     .openContext = OpenContext,
     .closeContext = nullptr,
-    .pump = nullptr,
+    .pump = Pump,
     .openStream = OpenStream,
-    .attachStream = nullptr,
+    .attachStream = AttachStream,
     .detachStream = nullptr,
     .setStreamActive = nullptr,
     .retargetStream = nullptr,

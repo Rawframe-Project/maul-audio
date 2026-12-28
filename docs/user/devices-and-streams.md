@@ -135,7 +135,7 @@ while (maudContext_NextNotification(context, &note) == maud_success)
 }
 ```
 
-The drain does more than read the queue. On PipeWire and PulseAudio it takes in what the sound server reported since the last call and reconnects to a server that restarted; on every backend it tries again to open streams the platform failed to open. A program that never drains keeps stale device lists and leaves such streams waiting.
+The drain does more than read the queue. On PipeWire and PulseAudio it takes in what the sound server reported since the last call and reconnects to a server that restarted; on every backend it tries again to open streams the platform failed to open. A try does not hold the program up: the stream opens on a thread of the library's and a later drain takes it in and starts it, as it does a stream that moved. A stream that is destroyed or moved in the middle of a try waits for the try to end, as long as the platform takes. Four kinds open inside the drain instead, which then takes as long as the platform does: every stream on iOS, object streams on Windows and macOS, and macOS duplex streams with voice processing. A program that never drains keeps stale device lists and leaves such streams waiting.
 
 When the queue is full, the records that do not fit are counted and one `maud_notifyOverflow` says how many were lost: query the devices and the streams' statuses again. The queue's size is the context def's `limits.notifications`.
 
@@ -152,9 +152,27 @@ Across a restart of the audio service, devices keep their ids while they come ba
 | `maud_suspendPolicy` | The platform holds audio until the user acts: a browser before a gesture, an iOS interruption. | `maudContext_Unlock` from a gesture's handler, or the interruption ending. |
 | `maud_suspendPermission` | The platform has not granted the device: a browser before the user allows the microphone. | The user granting it. |
 | `maud_suspendHost` | The program suspended the context. | `maudContext_SetSuspended(context, false)`. |
-| `maud_suspendPlatform` | The platform failed to open the stream on its device: the device refused the format, or the service is restarting. | The library tries again after a wait that grows to a few seconds, from the drain. |
+| `maud_suspendPlatform` | The platform failed to open the stream on its device: another program holds the device, the device refused the format, or the service is restarting. | The library tries again after a wait that grows to a few seconds, from the drain. |
 
 Each change of state posts `maud_notifyStreamSuspended` or `maud_notifyStreamResumed`. A suspended stream that was started renders nothing until it resumes; the status also counts underruns and overruns the platform revealed.
+
+## A device another program holds
+
+A device can be there and still not take a stream: another program plays on it exclusively, or the sound server does not answer. `maudCreateStream` makes the stream all the same, suspended with `maud_suspendPlatform`, and posts `maud_notifyStreamSuspended`. Start it as any other: from then on the drain tries it again, and `maud_notifyStreamResumed` says when the device has taken it. No program has to ask again by itself, and no notification of the system's says that a device is free.
+
+A program that would rather use another device, or play shared instead of exclusively, looks at the status:
+
+```c
+maudStreamStatus status;
+if (maudStream_GetStatus(context, stream, &status) == maud_success &&
+    status.suspension == maud_suspendPlatform)
+{
+    // The device does not take the stream now: wait, or destroy it and
+    // choose another device.
+}
+```
+
+The stream's format is what the backend settled from the device's listing; should the device open at another rate, `maud_notifyStreamFormatChanged` says so. What a device can never run is refused at creation with `maud_errorUnsupported`, as trying again would not change that.
 
 ## Timing and synchronization
 
@@ -170,7 +188,7 @@ A loopback stream's clock gives the time its device plays each frame, the time t
 
 ## Exclusive streams
 
-`maud_shareExclusive` asks for a device for one stream alone: WASAPI's and AAudio's exclusive modes, Core Audio's hog mode, an ALSA hardware device. It needs a named device, never falls back to shared, plays at the device's own rate, and is refused with `maud_errorUnsupported` where the backend or device cannot give it (PipeWire, PulseAudio, iOS, the web, the offline backend, ALSA's default device, duplex streams) and with `maud_errorPlatform` while another application holds the device.
+`maud_shareExclusive` asks for a device for one stream alone: WASAPI's and AAudio's exclusive modes, Core Audio's hog mode, an ALSA hardware device. It needs a named device, never falls back to shared, plays at the device's own rate, and is refused with `maud_errorUnsupported` where the backend or device cannot give it (PipeWire, PulseAudio, iOS, the web, the offline backend, ALSA's default device, duplex streams). While another application holds the device, the stream [waits for it](#a-device-another-program-holds).
 
 ## The host's lifecycle and audio focus
 

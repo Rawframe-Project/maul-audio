@@ -8,6 +8,7 @@
 
 #include "context_core.h"
 #include "device.h"
+#include "opening.h"
 #include "sample_convert.h"
 #include "wasapi_apartment.h"
 #include "wasapi_notify.h"
@@ -33,6 +34,12 @@ typedef struct maudWasapiStream
     maudStreamCore* core;
     // The device the client is open on.
     maudDeviceId device;
+    // What an opening needs of the backend: the enumerator, and the id of
+    // the device it opens, empty when it has none.
+    IMMDeviceEnumerator* enumerator;
+    wchar_t endpoint[MAUD_WASAPI_KEY_BYTES];
+    // An opening under way (opening.h).
+    maudOpening opening;
     IAudioClient* client;
     IAudioRenderClient* render;
     IAudioCaptureClient* capture;

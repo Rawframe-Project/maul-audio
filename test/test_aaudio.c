@@ -420,16 +420,17 @@ static void TestCapture(maudContext* context)
     maudStreamId stream = {0, 0};
     maudResult result = maudCreateStream(context, &def, &stream);
     bool required = getenv("MAUD_REQUIRE_CAPTURE") != nullptr;
-    printf("capture: %s\n", maudGetResultName(result));
-    CHECK(result == maud_success || (!required && result == maud_errorPlatform),
-          "an input stream, or the platform's refusal");
-    if (result != maud_success)
+    CHECK(result == maud_success, "an input stream");
+    maudStreamStatus status = {0};
+    CHECK(maudStream_GetStatus(context, stream, &status) == maud_success, "its status");
+    if (status.suspension == maud_suspendPlatform)
     {
+        printf("capture: refused\n");
+        CHECK(!required, "the platform takes it");
+        CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
         return;
     }
-    maudStreamStatus status = {0};
-    CHECK(maudStream_GetStatus(context, stream, &status) == maud_success && status.voiceReported &&
-              status.voiceActive == def.voice,
+    CHECK(status.voiceReported && status.voiceActive == def.voice,
           "the voice processing asked for, reported");
     CHECK(maudStream_Start(context, stream) == maud_success, "start");
     bool captured = WaitForBlocks(context, &blocks, 20);

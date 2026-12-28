@@ -150,21 +150,18 @@ static int32_t DeviceIdOf(maudContext* context, const maudStreamCore* core)
     return -1;
 }
 
-// Opens the stream's AAudio stream. An exclusive stream AAudio could
-// only share is refused.
-static maudResult Open(maudContext* context, maudStreamSlot* slot)
+// Opens the entry's AAudio stream, on any thread. An exclusive stream
+// AAudio could only share is refused.
+static maudResult Connect(maudAaudioStream* entry)
 {
-    maudAaudioStream* entry = EntryOf(context, slot);
-    maudStreamCore* core = &slot->core;
-    *entry = (maudAaudioStream){.core = core};
-    atomic_init(&entry->lost, false);
+    maudStreamCore* core = entry->core;
     // An input that ran on another AAudio stream, before its reopen
     // after a disconnect, starts its next block afresh.
     if (core->def.direction != maud_directionOutput)
     {
         maudRestartInputPeriod(&core->period);
     }
-    int32_t device = DeviceIdOf(context, core);
+    int32_t device = entry->device;
     if (device < 0)
     {
         return maud_errorPlatform;
@@ -185,7 +182,7 @@ static maudResult Open(maudContext* context, maudStreamSlot* slot)
     AAudioStreamBuilder_setSharingMode(builder, core->exclusive ? AAUDIO_SHARING_MODE_EXCLUSIVE
                                                                 : AAUDIO_SHARING_MODE_SHARED);
     Describe(builder, core);
-    const maudAaudioLate* late = &((const maudAaudio*)context->native)->late;
+    const maudAaudioLate* late = entry->late;
     if (core->def.contentSpatialized && late->setContentSpatialized != nullptr &&
         late->setSpatializationBehavior != nullptr)
     {
@@ -221,6 +218,22 @@ static maudResult Open(maudContext* context, maudStreamSlot* slot)
         maudReportVoice(core, core->def.voice);
     }
     return maud_success;
+}
+
+// Notes what the entry's next stream opens with.
+static void Prepare(maudContext* context, maudAaudioStream* entry)
+{
+    entry->late = &((const maudAaudio*)context->native)->late;
+    entry->device = DeviceIdOf(context, entry->core);
+}
+
+// Opens a stream that has none.
+static maudResult Open(maudContext* context, maudStreamSlot* slot)
+{
+    maudAaudioStream* entry = EntryOf(context, slot);
+    *entry = (maudAaudioStream){.core = &slot->core};
+    Prepare(context, entry);
+    return Connect(entry);
 }
 
 static void Start(maudAaudioStream* entry)
@@ -288,6 +301,17 @@ static void Close(maudAaudioStream* entry)
     }
 }
 
+// Closes the entry's stream, which waits for its last callback, and opens
+// another.
+static maudResult Reconnect(void* user)
+{
+    maudAaudioStream* entry = user;
+    Close(entry);
+    atomic_store_explicit(&entry->lost, false, memory_order_release);
+    entry->xruns = 0;
+    return Connect(entry);
+}
+
 MAUD_NODISCARD static bool Running(const maudStreamSlot* slot)
 {
     return atomic_load_explicit(&slot->core.state, memory_order_acquire) == maud_streamRunning;
@@ -320,12 +344,27 @@ maudResult maudAaudioAttachStream(maudContext* context, maudStreamSlot* slot)
 
 void maudAaudioDetachStream(maudContext* context, maudStreamSlot* slot)
 {
-    Close(EntryOf(context, slot));
+    maudAaudioStream* entry = EntryOf(context, slot);
+    maudGiveUpOpening(&entry->opening);
+    Close(entry);
+}
+
+void maudAaudioGiveUpOpening(maudContext* context, maudStreamSlot* slot)
+{
+    if (EntryOf(context, slot)->opening.underWay)
+    {
+        maudAaudioDetachStream(context, slot);
+    }
 }
 
 void maudAaudioSetStreamActive(maudContext* context, maudStreamSlot* slot, bool active)
 {
     maudAaudioStream* entry = EntryOf(context, slot);
+    // The drain that takes an opening in starts it if it runs by then.
+    if (entry->opening.underWay)
+    {
+        return;
+    }
     if (!active)
     {
         Stop(entry);
@@ -339,6 +378,22 @@ void maudAaudioSetStreamActive(maudContext* context, maudStreamSlot* slot, bool 
     Start(entry);
 }
 
+// Takes in an opening that ended. A failure is reported for a stream that
+// waits for it; a stopped one opens as it starts.
+static void EndOpening(maudContext* context, maudStreamSlot* slot, int64_t now)
+{
+    maudAaudioStream* entry = EntryOf(context, slot);
+    bool opened = maudEndOpening(&entry->opening) == maud_success;
+    if (opened && Running(slot))
+    {
+        Start(entry);
+    }
+    if (opened || maudWantsReopen(slot))
+    {
+        maudReportReopen(context, slot, opened, now);
+    }
+}
+
 void maudAaudioResumeStreams(maudContext* context)
 {
     int64_t now = maudNowNanoseconds();
@@ -350,13 +405,30 @@ void maudAaudioResumeStreams(maudContext* context)
         {
             continue;
         }
+        if (entry->opening.underWay)
+        {
+            if (maudOpeningDone(&entry->opening))
+            {
+                EndOpening(context, slot, now);
+            }
+            continue;
+        }
         if (slot->core.binding.awaitingPermission)
         {
-            // Granted, the stream opens as it resumes, if it runs.
-            if (!Unpermitted(context, slot))
+            // Granted, a stream that runs from now on opens here, before it
+            // resumes, so that resuming finds the opening under way and does
+            // not wait for the microphone. Held by the host or the platform,
+            // it opens as that ends.
+            if (Unpermitted(context, slot))
             {
-                maudAwaitPermission(context, slot, false);
+                continue;
             }
+            if (slot->core.binding.started && !context->hostSuspended && !context->held)
+            {
+                Prepare(context, entry);
+                maudBeginOpening(&entry->opening, Reconnect, entry);
+            }
+            maudAwaitPermission(context, slot, false);
             continue;
         }
         bool lost = entry->stream != nullptr &&
@@ -369,12 +441,7 @@ void maudAaudioResumeStreams(maudContext* context)
         // A failure leaves the stream without an AAudio stream; the drain
         // tries again while it runs, waiting longer after each failure,
         // the stream suspended with maud_suspendPlatform meanwhile.
-        Close(entry);
-        bool opened = Open(context, slot) == maud_success;
-        if (opened && Running(slot))
-        {
-            Start(entry);
-        }
-        maudReportReopen(context, slot, opened, now);
+        Prepare(context, entry);
+        maudBeginOpening(&entry->opening, Reconnect, entry);
     }
 }

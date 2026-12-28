@@ -11,7 +11,9 @@
 
 // Takes object for this process: maud_errorUnsupported when the device
 // has no hog mode, maud_errorPlatform when a process (this one
-// included, for another stream) holds it already.
+// included, for another stream) holds it already. Called on the control
+// thread alone: the property is a toggle, and of two takers side by side
+// one would give back what the other took.
 maudResult maudCoreAudioTakeDevice(AudioObjectID object);
 
 // Gives object back, if this process holds it.

@@ -322,6 +322,26 @@ static void TestServerEnded(maudContext* context)
     CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
 }
 
+// A PCM that fails to open while the server behind it is not there: the
+// stream is made, waits for the platform and plays once the PCM opens.
+static void TestHeldStream(maudContext* context)
+{
+    Blocks blocks = {0};
+    maudStreamDef def = maudDefaultStreamDef();
+    setenv("PULSE_SERVER", "unix:/nonexistent/maud-no-server", 1);
+    maudStreamId stream = OpenDefault(context, maud_directionOutput, &blocks, &def);
+    maudStreamStatus status = {0};
+    CHECK(maudStream_GetStatus(context, stream, &status) == maud_success &&
+              status.suspension == maud_suspendPlatform,
+          "held, it waits for the platform");
+    unsetenv("PULSE_SERVER");
+    CHECK(maudStream_Start(context, stream) == maud_success, "started while it waits");
+    CHECK(NoticeFor(context, stream, maud_notifyStreamResumed, maud_suspendNone),
+          "resumed once the PCM opens");
+    CHECK(WaitForBlocks(&blocks, 20), "and plays");
+    CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
+}
+
 static void TestOutputStream(maudContext* context)
 {
     Blocks blocks = {0};
@@ -443,8 +463,8 @@ static void TestInputStream(maudContext* context)
     CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
 }
 
-// A PCM that fails to open is refused, and alsa-lib's complaint about it
-// goes nowhere.
+// A PCM that fails to open leaves its stream waiting, and alsa-lib's
+// complaint about it goes nowhere.
 static void TestSilentFailure(maudContext* context)
 {
     setenv("PULSE_SERVER", "unix:/nonexistent/maud-no-server", 1);
@@ -462,7 +482,12 @@ static void TestSilentFailure(maudContext* context)
     dup2(saved, 2);
     close(saved);
     unsetenv("PULSE_SERVER");
-    CHECK(result == maud_errorPlatform, "a PCM that cannot open is refused");
+    maudStreamStatus status = {0};
+    CHECK(result == maud_success &&
+              maudStream_GetStatus(context, stream, &status) == maud_success &&
+              status.suspension == maud_suspendPlatform,
+          "a stream whose PCM cannot open waits");
+    CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
     struct stat written;
     CHECK(fstat(fileno(capture), &written) == 0 && written.st_size == 0, "and nothing is printed");
     fclose(capture);
@@ -685,6 +710,7 @@ int main(void)
         CHECK(maudDestroyStream(context, stream) == maud_success, "destroy the probe");
         TestOutputStream(context);
         TestServerEnded(context);
+        TestHeldStream(context);
         TestHostSuspended(context);
         TestXrun(context);
         TestSignals(context);

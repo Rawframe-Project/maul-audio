@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
 //
-// Streams on ALSA. Each stream opens its PCM when it is created. While
+// Streams on ALSA. Each stream opens its PCM when it is created, or, held
+// when its device refused it, on a later drain's tries. While
 // it runs, one library thread polls the PCM's descriptors and an
 // eventfd, and moves what the PCM can take or has through the stream's
 // fixed-period adapter, reordering channels when the PCM's order is not
@@ -14,7 +15,10 @@
 #include "alsa_core.h"
 #include "clock.h"
 #include "context.h"
+#include "follow.h"
+#include "notify.h"
 #include "period.h"
+#include "retry.h"
 #include "thread.h"
 #include "xrun.h"
 
@@ -275,7 +279,7 @@ static maudResult SetHardware(maudAlsaStream* entry, snd_pcm_uframes_t* periodOu
                               snd_pcm_uframes_t* bufferOut)
 {
     const maudAlsaApi* api = entry->api;
-    maudStreamCore* core = entry->core;
+    const maudStreamCore* core = entry->core;
     alignas(max_align_t) unsigned char bytes[MAUD_ALSA_STRUCT_BYTES];
     memset(bytes, 0, sizeof(bytes));
     snd_pcm_hw_params_t* params = (snd_pcm_hw_params_t*)bytes;
@@ -306,8 +310,7 @@ static maudResult SetHardware(maudAlsaStream* entry, snd_pcm_uframes_t* periodOu
     }
     api->hwParamsGetPeriodSize(params, periodOut, nullptr);
     api->hwParamsGetBufferSize(params, bufferOut);
-    core->format.sampleRate = rate;
-    atomic_store_explicit(&core->blockRate, rate, memory_order_release);
+    entry->rate = rate;
     return maud_success;
 }
 
@@ -409,16 +412,24 @@ static maudResult Allocate(maudContext* context, maudAlsaStream* entry, bool reo
                : maud_errorPlatform;
 }
 
-static maudResult Open(maudContext* context, maudAlsaStream* entry)
+// Sets the entry up for the PCM of the device the stream is on.
+static void Prepare(maudContext* context, maudStreamSlot* slot)
 {
-    const maudAlsaApi* api = entry->api;
-    maudStreamCore* core = entry->core;
-    char name[MAUD_ALSA_NAME_BYTES];
-    PcmName(context, core, name);
+    maudAlsa* alsa = context->native;
+    maudAlsaStream* entry = EntryOf(context, slot);
+    maudStreamCore* core = &slot->core;
+    *entry = (maudAlsaStream){.api = &alsa->api, .core = core, .now = maudNowNanoseconds};
+    PcmName(context, core, entry->name);
     // A hardware PCM keeps every other client off while it is open.
     core->exclusive = core->exclusive || Hardware(maudFindDevice(context, core->binding.current));
-    bool output = core->def.direction == maud_directionOutput;
-    if (api->pcmOpen(&entry->pcm, name, output ? SND_PCM_STREAM_PLAYBACK : SND_PCM_STREAM_CAPTURE,
+}
+
+static maudResult OpenPcm(maudAlsaStream* entry)
+{
+    const maudAlsaApi* api = entry->api;
+    bool output = entry->core->def.direction == maud_directionOutput;
+    if (api->pcmOpen(&entry->pcm, entry->name,
+                     output ? SND_PCM_STREAM_PLAYBACK : SND_PCM_STREAM_CAPTURE,
                      SND_PCM_NONBLOCK) < 0)
     {
         entry->pcm = nullptr;
@@ -426,27 +437,49 @@ static maudResult Open(maudContext* context, maudAlsaStream* entry)
     }
     snd_pcm_uframes_t period = 0;
     snd_pcm_uframes_t buffer = 0;
-    bool reorder = false;
     maudResult result = SetHardware(entry, &period, &buffer);
     result = result == maud_success ? SetSoftware(entry, period) : result;
-    result = result == maud_success ? SetOrder(entry, &reorder) : result;
+    result = result == maud_success ? SetOrder(entry, &entry->reorder) : result;
     entry->bufferFrames = (uint32_t)buffer;
-    return result == maud_success ? Allocate(context, entry, reorder) : result;
+    return result;
+}
+
+// Opens the entry's PCM and sets it up, on any thread: libasound keeps an
+// error handler for each. On a failure the entry keeps what it has.
+static maudResult Open(void* user)
+{
+    maudAlsaStream* entry = user;
+    snd_local_error_handler_t previous = maudAlsaQuiet(entry->api);
+    maudResult result = OpenPcm(entry);
+    entry->api->libErrorSetLocal(previous);
+    return result;
+}
+
+// Gives an open PCM's stream its buffers and the rate the PCM runs at, or
+// closes one that failed.
+static maudResult Finish(maudContext* context, maudAlsaStream* entry, maudResult result)
+{
+    snd_local_error_handler_t previous = maudAlsaQuiet(entry->api);
+    const maudAlsaApi* api = entry->api;
+    result = result == maud_success ? Allocate(context, entry, entry->reorder) : result;
+    if (result == maud_success)
+    {
+        entry->core->format.sampleRate = entry->rate;
+        atomic_store_explicit(&entry->core->blockRate, entry->rate, memory_order_release);
+    }
+    else
+    {
+        Close(context, entry);
+    }
+    api->libErrorSetLocal(previous);
+    return result;
 }
 
 maudResult maudAlsaAttachStream(maudContext* context, maudStreamSlot* slot)
 {
-    maudAlsa* alsa = context->native;
+    Prepare(context, slot);
     maudAlsaStream* entry = EntryOf(context, slot);
-    *entry = (maudAlsaStream){.api = &alsa->api, .core = &slot->core, .now = maudNowNanoseconds};
-    snd_local_error_handler_t previous = maudAlsaQuiet(&alsa->api);
-    maudResult result = Open(context, entry);
-    alsa->api.libErrorSetLocal(previous);
-    if (result != maud_success)
-    {
-        Close(context, entry);
-    }
-    return result;
+    return Finish(context, entry, Open(entry));
 }
 
 static void Stop(maudAlsaStream* entry)
@@ -472,6 +505,7 @@ void maudAlsaDetachStream(maudContext* context, maudStreamSlot* slot)
 {
     const maudAlsaApi* api = &((maudAlsa*)context->native)->api;
     maudAlsaStream* entry = EntryOf(context, slot);
+    maudGiveUpOpening(&entry->opening);
     Stop(entry);
     snd_local_error_handler_t previous = maudAlsaQuiet(api);
     Shut(entry);
@@ -483,9 +517,23 @@ void maudAlsaReleaseStream(maudContext* context, maudStreamSlot* slot)
     Free(context, EntryOf(context, slot));
 }
 
+void maudAlsaGiveUpOpening(maudContext* context, maudStreamSlot* slot)
+{
+    if (EntryOf(context, slot)->opening.underWay)
+    {
+        maudAlsaDetachStream(context, slot);
+        maudAlsaReleaseStream(context, slot);
+    }
+}
+
 void maudAlsaSetStreamActive(maudContext* context, maudStreamSlot* slot, bool active)
 {
     maudAlsaStream* entry = EntryOf(context, slot);
+    // The drain that takes an opening in starts it if it runs by then.
+    if (entry->opening.underWay)
+    {
+        return;
+    }
     if (!active)
     {
         Stop(entry);
@@ -503,5 +551,62 @@ void maudAlsaSetStreamActive(maudContext* context, maudStreamSlot* slot, bool ac
     if (!maudStartWorker(&entry->worker, RunStream, entry, "maud-alsa"))
     {
         entry->threadRunning = false;
+    }
+}
+
+// Takes in an opening that ended. A native stream may have been told
+// another rate until now: the device's is known once it is open.
+static void EndOpening(maudContext* context, maudStreamSlot* slot, int64_t now)
+{
+    maudAlsaStream* entry = EntryOf(context, slot);
+    uint32_t before = slot->core.format.sampleRate;
+    bool opened = Finish(context, entry, maudEndOpening(&entry->opening)) == maud_success;
+    if (opened && slot->core.format.sampleRate != before)
+    {
+        maudPostNotification(context, &(maudNotification){
+                                          .kind = maud_notifyStreamFormatChanged,
+                                          .stream = maudStreamIdOf(context, slot),
+                                          .sampleRate = slot->core.format.sampleRate,
+                                      });
+    }
+    if (opened &&
+        atomic_load_explicit(&slot->core.state, memory_order_acquire) == maud_streamRunning)
+    {
+        maudAlsaSetStreamActive(context, slot, true);
+    }
+    if (opened || maudWantsReopen(slot))
+    {
+        maudReportReopen(context, slot, opened, now);
+    }
+}
+
+void maudAlsaResumeStreams(maudContext* context)
+{
+    int64_t now = maudNowNanoseconds();
+    for (uint32_t i = 0; i < context->streams.capacity; ++i)
+    {
+        maudStreamSlot* slot = &context->streams.slots[i];
+        maudAlsaStream* entry = EntryOf(context, slot);
+        if (entry->opening.underWay)
+        {
+            if (maudOpeningDone(&entry->opening))
+            {
+                EndOpening(context, slot, now);
+            }
+            continue;
+        }
+        if (entry->pcm != nullptr || !maudWantsReopen(slot) ||
+            !maudRetryDue(&slot->core.binding, now))
+        {
+            continue;
+        }
+        // The halves of a duplex stream keep the rate they were made at,
+        // which the ring between them needs.
+        if (slot->core.duplexGroup != 0 && slot->core.format.ratePolicy == maud_rateNative)
+        {
+            slot->core.format.ratePolicy = maud_ratePlatformConverted;
+        }
+        Prepare(context, slot);
+        maudBeginOpening(&entry->opening, Open, entry);
     }
 }

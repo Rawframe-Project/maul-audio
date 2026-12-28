@@ -16,11 +16,15 @@ maudResult maudAaudioAttachStream(maudContext* context, maudStreamSlot* slot);
 // longer touches the stream.
 void maudAaudioDetachStream(maudContext* context, maudStreamSlot* slot);
 
+// Ends an opening under way and closes what it had opened.
+void maudAaudioGiveUpOpening(maudContext* context, maudStreamSlot* slot);
+
 // Starts or stops the stream's AAudio stream.
 void maudAaudioSetStreamActive(maudContext* context, maudStreamSlot* slot, bool active);
 
-// Opens again every stream AAudio lost, and every running stream that
-// has no AAudio stream, and starts those that run.
+// Takes in the openings that ended, starting the streams that run, and
+// begins one for every stream AAudio lost and every running stream that has
+// no AAudio stream, each on a thread of its own (opening.h).
 void maudAaudioResumeStreams(maudContext* context);
 
 #endif // MAUL_AUDIO_SRC_AAUDIO_STREAM_H

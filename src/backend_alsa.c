@@ -153,7 +153,8 @@ static void CloseContext(maudContext* context)
     Release(context, context->native);
 }
 
-// Rescans when a card's node came, went or became readable.
+// Rescans when a card's node came, went or became readable, and opens
+// again the streams without a PCM.
 static void Pump(maudContext* context)
 {
     maudAlsa* alsa = context->native;
@@ -164,6 +165,7 @@ static void Pump(maudContext* context)
         (void)result;
         alsa->api.libErrorSetLocal(previous);
     }
+    maudAlsaResumeStreams(context);
 }
 
 // ALSA's rates are known only once a PCM is open: a native stream asks
@@ -199,6 +201,7 @@ static const maudBackend s_alsa = {
     .attachStream = maudAlsaAttachStream,
     .exclusive = true,
     .detachStream = maudAlsaDetachStream,
+    .giveUpOpening = maudAlsaGiveUpOpening,
     .releaseStream = maudAlsaReleaseStream,
     .setStreamActive = maudAlsaSetStreamActive,
     .retargetStream = nullptr,

@@ -29,6 +29,9 @@ typedef struct maudWorker
     // The thread's name, a string that outlives it; the thread names
     // itself before it runs, so its first block already carries it.
     const char* name;
+    // Whether it moves a stream's frames, and so asks for a priority
+    // above the ordinary.
+    bool realtime;
     bool running;
 } maudWorker;
 
@@ -36,6 +39,11 @@ typedef struct maudWorker
 // a string that outlives the thread), named before this returns and
 // before it runs anything. False when no thread could start.
 MAUD_NODISCARD bool maudStartWorker(maudWorker* worker, void (*run)(void* user), void* user,
+                                    const char* name);
+
+// maudStartWorker for a thread that moves no frames: at the ordinary
+// priority, so that it never holds up one that does.
+MAUD_NODISCARD bool maudStartHelper(maudWorker* worker, void (*run)(void* user), void* user,
                                     const char* name);
 
 // Waits for the worker's run to return. Nothing when it is not running.

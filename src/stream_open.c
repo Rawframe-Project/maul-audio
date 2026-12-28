@@ -146,6 +146,13 @@ maudResult maudOpenStream(maudContext* context, const maudStreamDef* def, uint32
     if (context->backend->attachStream != nullptr)
     {
         result = context->backend->attachStream(context, slot);
+        // A refusal that may pass holds the stream; what the device never
+        // takes (maud_errorUnsupported) refuses it.
+        if (result == maud_errorPlatform)
+        {
+            maudHoldNewStream(slot, maudNowNanoseconds());
+            result = maud_success;
+        }
         if (result != maud_success)
         {
             maudContextRelease(context, slot->core.period.samples, slot->core.sampleBytes,

@@ -31,9 +31,20 @@ static void Publish(maudContext* context, maudStreamSlot* slot)
     }
 }
 
+// Ends an opening under way before the stream's device or format, which
+// it reads, change.
+static void GiveUpOpening(maudContext* context, maudStreamSlot* slot)
+{
+    if (context->backend->giveUpOpening != nullptr)
+    {
+        context->backend->giveUpOpening(context, slot);
+    }
+}
+
 static void Suspend(maudContext* context, maudStreamSlot* slot, maudSuspendReason reason)
 {
     maudStreamCore* core = &slot->core;
+    GiveUpOpening(context, slot);
     core->binding.current = (maudDeviceId){0, 0};
     if (core->binding.suspension == reason)
     {
@@ -69,6 +80,7 @@ MAUD_NODISCARD static bool TakeDeviceRate(maudContext* context, maudStreamSlot* 
         core->format.ratePolicy = maud_ratePlatformConverted;
         return false;
     }
+    GiveUpOpening(context, slot);
     core->format.sampleRate = device->info.nativeSampleRate;
     atomic_store_explicit(&core->blockRate, core->format.sampleRate, memory_order_release);
     maudPostNotification(context, &(maudNotification){
@@ -147,6 +159,7 @@ static void Move(maudContext* context, maudStreamSlot* slot, maudDeviceId device
 {
     maudStreamCore* core = &slot->core;
     maudStreamId id = maudStreamIdOf(context, slot);
+    GiveUpOpening(context, slot);
     core->binding.current = device;
     maudPostNotification(context, &(maudNotification){
                                       .kind = maud_notifyStreamMoved,
@@ -187,6 +200,16 @@ void maudBindNewStream(maudContext* context, maudStreamSlot* slot)
                                                : maud_suspendNone,
     };
     atomic_store_explicit(&core->state, maud_streamIdle, memory_order_release);
+}
+
+void maudHoldNewStream(maudStreamSlot* slot, int64_t now)
+{
+    maudStreamBinding* binding = &slot->core.binding;
+    if (binding->suspension == maud_suspendNone)
+    {
+        binding->suspension = maud_suspendPlatform;
+    }
+    maudRetryFailed(binding, now);
 }
 
 void maudFollowDefault(maudContext* context, maudDirection direction, maudDeviceRole role)

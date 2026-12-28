@@ -32,6 +32,17 @@ A stream carries one reason at a time. Losing its device, or its direction havin
 
 The drain also retries. A stream whose platform side failed to open (a device that refuses its format, a service that is restarting) is suspended with `maud_suspendPlatform`, and each drain tries it again once its wait is up ([retry.h](../../src/retry.h)): 250 ms after the first failure, doubling to 4 s, back to 250 ms after a success. A host that drains every frame therefore never repeats the platform's work every frame.
 
+A try does not run in the drain either. A sound server that does not answer is waited for up to two seconds, and the drain runs on the host's thread, which in a game draws the picture. So the drain begins the opening on a thread of its own ([opening.h](../../src/opening.h)), and a later drain takes the result, starts the stream and reports it; a move opens the stream on its new device the same way. While an opening is under way its thread owns the backend's entry of the stream and only reads the stream's def and format. What needs the context, its device table or its allocator, is done on the control thread before the opening begins or once it has ended. `follow.c` gives an opening up (`giveUpOpening`) before it changes what the opening reads, and destroying a stream does too. That waits for the thread: up to 20 ms on PulseAudio, whose waits look for it, and as long as the platform takes to open or refuse elsewhere.
+
+| Backend | A new try |
+|---|---|
+| PulseAudio, ALSA, AAudio | On a thread of its own; on AAudio also as the microphone is granted |
+| WASAPI, Core Audio | On a thread of its own; in the drain for an object stream, whose storage comes from the context midway, and on Core Audio for a duplex stream with voice processing, whose unit both halves share. An exclusive Core Audio stream takes its device in the drain before the opening begins |
+| PipeWire | In the drain, without waiting: the stream connects, and later drains look whether the graph took it |
+| iOS | In the drain: a unit opens under the context's one audio session |
+
+Creating a stream still opens it on the calling thread, and so does starting one whose platform stream was lost while it was stopped, except on PulseAudio.
+
 ## The notification queue
 
 The queue holds `limits.notifications` records in a ring, allocated with the context. It never grows and never drops silently: when one place is left, an overflow record takes it, and every record that does not fit after that only raises the overflow's count ([notify.h](../../src/notify.h)). A host that reads an overflow queries the devices and streams again; that is always enough, since every record describes state the host can read.

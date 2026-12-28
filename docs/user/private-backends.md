@@ -26,7 +26,7 @@ With a private backend built in, `maud_backendPrivate` asks for it by name and `
 
 ## The contract
 
-`src/backend.h` is the contract, the same one the backends in this repository follow: each hook's comment says what it must do and which hooks may be NULL, and `src/device.h` says how a backend reports devices coming and going. It is not a stable interface. A private backend is built against one release of the library and moves with it.
+`src/backend.h` is the contract, the same one the backends in this repository follow: each hook's comment says what it must do and which hooks may be NULL, and `src/device.h` says how a backend reports devices coming and going. A backend whose `attachStream` returns `maud_errorPlatform` has its stream kept and suspended, so its `pump` must try such streams again (`src/follow.h`, `src/retry.h`), or they wait for good. It is not a stable interface. A private backend is built against one release of the library and moves with it.
 
 The library's real-time rules bind a private backend as they bind every other: nothing on the audio thread allocates, locks or waits, and the backend starts no thread of its own except, where the platform runs no audio thread, the stream thread `src/worker.h` provides.
 

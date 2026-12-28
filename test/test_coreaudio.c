@@ -932,9 +932,50 @@ static pid_t HogOwner(AudioObjectID device)
     return status == noErr ? owner : -2;
 }
 
+static bool Waits(const maudContext* context, maudStreamId stream)
+{
+    maudStreamStatus status = {0};
+    return maudStream_GetStatus(context, stream, &status) == maud_success &&
+           status.suspension == maud_suspendPlatform;
+}
+
+// Two exclusive streams that wait for the device of a third, which this
+// destroys: they are tried side by side, and one takes the device while
+// the other goes on waiting, until the first goes too. Hog mode is a
+// toggle, so a second taker could give back what the first took.
+static void TestExclusiveRivals(maudContext* context, maudStreamDef def, maudStreamId holder)
+{
+    AudioObjectID blackhole = DeviceOfUid(BLACKHOLE_UID);
+    Blocks blocks[2] = {0};
+    maudStreamId rivals[2];
+    for (int i = 0; i < 2; ++i)
+    {
+        rivals[i] = OpenStream(context, &def, &blocks[i]);
+        CHECK(maudStream_Start(context, rivals[i]) == maud_success && Waits(context, rivals[i]),
+              "a rival waits for the device");
+    }
+    CHECK(Destroy(context, holder), "the holder goes");
+    POLL_UNTIL(6000, "a rival to take the device", Drain(context),
+               !Waits(context, rivals[0]) || !Waits(context, rivals[1]));
+    // Past the longest wait, the other has been tried again beside it.
+    STEP_FOR(5000, Drain(context));
+    int taker = Waits(context, rivals[0]) ? 1 : 0;
+    CHECK(!Waits(context, rivals[taker]) && Waits(context, rivals[1 - taker]),
+          "one takes it, the other goes on waiting");
+    CHECK(HogOwner(blackhole) == getpid(), "and the device is held");
+    CHECK(WaitForBlocks(context, &blocks[taker], 20), "the one that took it plays");
+    CHECK(Destroy(context, rivals[taker]), "it goes");
+    POLL_UNTIL(6000, "the other rival to take the device", Drain(context),
+               !Waits(context, rivals[1 - taker]));
+    CHECK(!Waits(context, rivals[1 - taker]) && HogOwner(blackhole) == getpid() &&
+              WaitForBlocks(context, &blocks[1 - taker], 20),
+          "the other takes it and plays");
+    CHECK(Destroy(context, rivals[1 - taker]), "destroy it");
+}
+
 // An exclusive stream holds BlackHole in hog mode while it lives and
 // plays through it; a second exclusive stream on it, even of this
-// process, is refused as busy; a converted rate is refused outright.
+// process, waits for it; a converted rate is refused outright.
 static void TestExclusive(maudContext* context)
 {
     AudioObjectID blackhole = DeviceOfUid(BLACKHOLE_UID);
@@ -957,11 +998,16 @@ static void TestExclusive(maudContext* context)
     second.share = maud_shareExclusive;
     second.callback = CountBlocks;
     second.user = &other;
-    maudStreamId refused = {0, 0};
-    CHECK(maudCreateStream(context, &second, &refused) == maud_errorPlatform,
-          "a second exclusive stream on the held device is busy");
+    maudStreamId waiting = {0, 0};
+    CHECK(maudCreateStream(context, &second, &waiting) == maud_success &&
+              maudStream_GetStatus(context, waiting, &status) == maud_success &&
+              status.suspension == maud_suspendPlatform,
+          "a second exclusive stream on the held device waits");
     CHECK(HogOwner(blackhole) == getpid(), "which stays held");
-    CHECK(Destroy(context, stream), "destroy");
+    CHECK(Destroy(context, waiting) && HogOwner(blackhole) == getpid(),
+          "also once the waiting one goes");
+    TestExclusiveRivals(context, def, stream);
+    maudStreamId refused = {0, 0};
     CHECK(HogOwner(blackhole) == -1, "the device is given back");
     second.ratePolicy = maud_ratePlatformConverted;
     second.direction = maud_directionOutput;

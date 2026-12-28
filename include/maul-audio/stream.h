@@ -178,9 +178,9 @@ extern "C"
         // never falling back to shared: it needs a device (not the null
         // id), and is refused with maud_errorUnsupported where the
         // backend or device cannot give it (PipeWire, PulseAudio, the web,
-        // the offline backend, ALSA's default PCM, duplex streams) and
-        // with maud_errorPlatform while another application holds the
-        // device. An exclusive stream plays the device's own rate:
+        // the offline backend, ALSA's default PCM, duplex streams). While
+        // another application holds the device, the stream waits for it
+        // with maud_suspendPlatform. An exclusive stream plays the device's own rate:
         // maud_ratePlatformConverted is refused.
         maudShareMode share;
         // The role whose default a stream on the null device follows.
@@ -250,10 +250,11 @@ extern "C"
         // The host suspended the context (maudContext_SetSuspended): its
         // application is in the background, hidden, or asleep.
         maud_suspendHost = 5,
-        // The platform failed to open it on its device: the device
-        // refused its format, or the audio service is restarting. The
-        // library tries again after a wait that grows to a few seconds,
-        // and resumes it once it opens.
+        // The platform failed to open it on its device: another program
+        // holds the device, the device refused its format, or the audio
+        // service is restarting. The library tries again after a wait that
+        // grows to a few seconds, and resumes it once it opens. A stream
+        // whose device refuses it so as it is created starts here.
         maud_suspendPlatform = 6,
     };
 
@@ -323,7 +324,13 @@ extern "C"
     /// Safe from any thread.
     MAUD_API maudStreamDef maudDefaultStreamDef(void);
 
-    /// Creates a stream, stopped, and allocates everything it will use.
+    /// Creates a stream, stopped, and allocates everything it will use. A
+    /// device that does not take it now (another program holds it, the audio
+    /// service does not answer) does not refuse it: the stream is made,
+    /// suspended with maud_suspendPlatform, which its status says and
+    /// maud_notifyStreamSuspended reports. Its format is the one the backend
+    /// settled from what the device lists. Once started it is tried again
+    /// from the drain, and resumes when the device takes it.
     ///
     /// @param context      The context.
     /// @param def          The def, from maudDefaultStreamDef, with a

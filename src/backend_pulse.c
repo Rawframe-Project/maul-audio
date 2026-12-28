@@ -632,7 +632,7 @@ static maudResult OpenContext(maudContext* context)
     size_t nameBytes = (size_t)context->def.limits.deviceTextBytes + 1;
     size_t names = maudLayoutAdd(&layout, 2, nameBytes, 1);
     size_t targetBytes = nameBytes + sizeof(MAUD_PULSE_MONITOR) - 1;
-    size_t target = maudLayoutAdd(&layout, 1, targetBytes, 1);
+    size_t targets = maudLayoutAdd(&layout, streams, targetBytes, 1);
     unsigned char* block =
         layout.overflow ? nullptr : maudContextAllocate(context, layout.size, alignof(maudPulse));
     if (block == nullptr)
@@ -647,7 +647,7 @@ static maudResult OpenContext(maudContext* context)
         .streams = (maudPulseStream*)(block + entries),
         .defaultNames = {(char*)block + names, (char*)block + names + nameBytes},
         .nameBytes = nameBytes,
-        .target = (char*)block + target,
+        .targets = (char*)block + targets,
         .targetBytes = targetBytes,
         .nodeCapacity = capacity,
         .bytes = layout.size,
@@ -760,6 +760,7 @@ static const maudBackend s_pulse = {
     .openStream = OpenStream,
     .attachStream = maudPulseAttachStream,
     .detachStream = maudPulseDetachStream,
+    .giveUpOpening = maudPulseGiveUpOpening,
     .setStreamActive = maudPulseSetStreamActive,
     .retargetStream = maudPulseRetargetStream,
     .rendersOnCaller = false,

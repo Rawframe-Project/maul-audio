@@ -15,15 +15,20 @@ maudResult maudPulseAttachStream(maudContext* context, maudStreamSlot* slot);
 // Joins the stream's thread and releases its connection.
 void maudPulseDetachStream(maudContext* context, maudStreamSlot* slot);
 
-// Starts the stream's thread, uncorked, rebuilding a connection that
-// died; or joins the thread and corks the stream.
+// Ends a rebuild under way and releases its connection.
+void maudPulseGiveUpOpening(maudContext* context, maudStreamSlot* slot);
+
+// Starts the stream's thread, uncorked, or begins to rebuild a connection
+// that died, whose thread a later drain starts; or joins the thread and corks the stream.
 void maudPulseSetStreamActive(maudContext* context, maudStreamSlot* slot, bool active);
 
-// Rebuilds the stream at its new rate, running again if it ran.
+// Begins to rebuild the stream at its new rate; a later drain runs it
+// again if it ran.
 void maudPulseRetargetStream(maudContext* context, maudStreamSlot* slot);
 
-// Rebuilds the started streams the server ended, or that have no
-// connection or no thread, once their retry is due.
+// Begins to rebuild the started streams the server ended, or that have no
+// connection or no thread, once their retry is due, and takes in the
+// rebuilds that ended. Never waits for the server.
 void maudPulseResumeStreams(maudContext* context);
 
 // While the server is away: every started stream not suspended yet is

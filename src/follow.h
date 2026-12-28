@@ -14,6 +14,11 @@
 // follows, or suspends it when there is none. Posts nothing.
 void maudBindNewStream(maudContext* context, maudStreamSlot* slot);
 
+// Suspends a new stream its device refused with maud_suspendPlatform,
+// unless it waits for something else already, and sets its first try at
+// opening again after now. Posts nothing: the stream has no id yet.
+void maudHoldNewStream(maudStreamSlot* slot, int64_t now);
+
 // Moves every stream following the default of direction for role to
 // that default, or suspends it when the default is the null id.
 void maudFollowDefault(maudContext* context, maudDirection direction, maudDeviceRole role);

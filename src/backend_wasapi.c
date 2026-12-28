@@ -371,7 +371,8 @@ static void PumpCall(void* user)
 }
 
 // The drain crosses to the apartment's thread only when there is work:
-// a change reported, or a running stream to open again.
+// a change reported, a running stream to open again or one whose opening
+// ended.
 static void Pump(maudContext* context)
 {
     maudWasapi* wasapi = context->native;
@@ -421,6 +422,22 @@ static void SetStreamActive(maudContext* context, maudStreamSlot* slot, bool act
     maudWasapi* wasapi = context->native;
     Call call = {.context = context, .slot = slot, .active = active};
     maudCallInWasapiApartment(&wasapi->apartment, ActiveCall, &call);
+}
+
+static void GiveUpCall(void* user)
+{
+    Call* call = user;
+    maudWasapiGiveUpOpening(call->context, call->slot);
+}
+
+static void GiveUpOpening(maudContext* context, maudStreamSlot* slot)
+{
+    if (maudWasapiOpeningUnderWay(context, slot))
+    {
+        maudWasapi* wasapi = context->native;
+        Call call = {.context = context, .slot = slot};
+        maudCallInWasapiApartment(&wasapi->apartment, GiveUpCall, &call);
+    }
 }
 
 static void RetargetCall(void* user)
@@ -480,6 +497,7 @@ static const maudBackend s_wasapi = {
     .loopback = true,
     .attachStream = AttachStream,
     .detachStream = DetachStream,
+    .giveUpOpening = GiveUpOpening,
     .releaseStream = maudWasapiReleaseStream,
     .setStreamActive = SetStreamActive,
     .retargetStream = RetargetStream,

@@ -436,25 +436,17 @@ MAUD_NODISCARD static bool AllocateCaptured(maudContext* context, maudCoreAudioS
     return true;
 }
 
-// Makes and initializes the stream's unit on its device.
-static maudResult Connect(maudContext* context, maudCoreAudioStream* entry)
+// Makes the stream's unit and sets it up on its device, not initialized
+// yet; an input has its buffer already. On a failure the entry keeps what
+// it has.
+static maudResult MakeUnit(maudCoreAudioStream* entry)
 {
-    AudioObjectID object = ObjectOf(context, entry->core);
+    AudioObjectID object = entry->object;
     AudioComponentDescription description = {
         .componentType = kAudioUnitType_Output,
         .componentSubType = kAudioUnitSubType_HALOutput,
         .componentManufacturer = kAudioUnitManufacturer_Apple,
     };
-    // An exclusive stream holds its device before it does any IO on it.
-    if (entry->core->def.share == maud_shareExclusive && object != kAudioObjectUnknown)
-    {
-        maudResult taken = maudCoreAudioTakeDevice(object);
-        if (taken != maud_success)
-        {
-            return taken;
-        }
-        entry->hogged = object;
-    }
     AudioComponent component = AudioComponentFindNext(nullptr, &description);
     if (object == kAudioObjectUnknown || component == nullptr ||
         AudioComponentInstanceNew(component, &entry->unit) != noErr)
@@ -462,32 +454,14 @@ static maudResult Connect(maudContext* context, maudCoreAudioStream* entry)
         entry->unit = nullptr;
         return maud_errorPlatform;
     }
+    return Configure(entry->hal, entry, object) ? maud_success : maud_errorPlatform;
+}
+
+// Initializes the unit MakeUnit set up.
+static maudResult InitializeUnit(maudCoreAudioStream* entry)
+{
+    AudioObjectID object = entry->object;
     bool input = entry->core->def.direction == maud_directionInput;
-    if (input && !AllocateCaptured(context, entry))
-    {
-        return maud_errorCapacity;
-    }
-    const maudCoreAudio* coreaudio = context->native;
-    if (!Configure(coreaudio->hal, entry, object))
-    {
-        return maud_errorPlatform;
-    }
-    // An object stream renders through the spatial mixer, for what its
-    // device leads to.
-    if (entry->core->def.objectCount > 0)
-    {
-        const maudDeviceSlot* device = maudFindDevice(context, entry->core->binding.current);
-        maudResult opened =
-            maudAppleObjectsFit(entry->core)
-                ? maudOpenAppleObjects(context, entry->core,
-                                       device != nullptr ? device->info.form : maud_formUnknown,
-                                       &entry->objects)
-                : maud_errorUnsupported;
-        if (opened != maud_success)
-        {
-            return opened;
-        }
-    }
     AskBufferFrames(object, entry->core->format.periodFrames);
     entry->deviceLatency = DeviceLatency(object, input ? kAudioObjectPropertyScopeInput
                                                        : kAudioObjectPropertyScopeOutput);
@@ -501,6 +475,33 @@ static maudResult Connect(maudContext* context, maudCoreAudioStream* entry)
         maudReportVoice(entry->core, maud_voiceNone);
     }
     return maud_success;
+}
+
+// Connects a stream without objects, on any thread.
+static maudResult Connect(void* user)
+{
+    maudCoreAudioStream* entry = user;
+    maudResult result = MakeUnit(entry);
+    return result == maud_success ? InitializeUnit(entry) : result;
+}
+
+// Connects an object stream, which renders through the spatial mixer, for
+// what its device leads to. The mixer's storage comes from the context, so
+// it opens on the control thread.
+static maudResult ConnectObjects(maudContext* context, maudCoreAudioStream* entry)
+{
+    maudResult result = MakeUnit(entry);
+    if (result != maud_success)
+    {
+        return result;
+    }
+    const maudDeviceSlot* device = maudFindDevice(context, entry->core->binding.current);
+    result = maudAppleObjectsFit(entry->core)
+                 ? maudOpenAppleObjects(context, entry->core,
+                                        device != nullptr ? device->info.form : maud_formUnknown,
+                                        &entry->objects)
+                 : maud_errorUnsupported;
+    return result == maud_success ? InitializeUnit(entry) : result;
 }
 
 // Whether a stream is a half of a duplex stream that asks for voice
@@ -638,12 +639,21 @@ static maudResult OpenVoiced(maudContext* context, maudStreamSlot* slot)
     return result;
 }
 
-// Connects the stream's unit if it has a device; a stream without one
-// waits.
-static maudResult Open(maudContext* context, maudStreamSlot* slot)
+// Whether a stream opens on a thread of its own once the drain opens it
+// again: not one whose opening reaches another stream's entry or the
+// context's allocator midway.
+MAUD_NODISCARD static bool OpensApart(const maudStreamCore* core)
 {
+    return !Voiced(core) && core->def.objectCount == 0;
+}
+
+// Sets the entry up for a new unit; on a failure the entry keeps what it
+// has.
+static maudResult Prepare(maudContext* context, maudStreamSlot* slot)
+{
+    const maudCoreAudio* coreaudio = context->native;
     maudCoreAudioStream* entry = EntryOf(context, slot);
-    *entry = (maudCoreAudioStream){.core = &slot->core};
+    *entry = (maudCoreAudioStream){.core = &slot->core, .hal = coreaudio->hal};
     maudResetVoice(&slot->core);
     // An input that ran on another unit, before a move or the audio
     // server's restart, starts its next block afresh.
@@ -651,17 +661,43 @@ static maudResult Open(maudContext* context, maudStreamSlot* slot)
     {
         maudRestartInputPeriod(&slot->core.period);
     }
-    if (Voiced(&slot->core))
+    if (Voiced(&slot->core) || slot->core.binding.current.index1 == 0)
+    {
+        return maud_success;
+    }
+    entry->object = ObjectOf(context, &slot->core);
+    // An exclusive stream holds its device before it does any IO on it, and
+    // takes it here, one stream after another (coreaudio_hog.h).
+    if (slot->core.def.share == maud_shareExclusive && entry->object != kAudioObjectUnknown)
+    {
+        maudResult taken = maudCoreAudioTakeDevice(entry->object);
+        if (taken != maud_success)
+        {
+            return taken;
+        }
+        entry->hogged = entry->object;
+    }
+    return slot->core.def.direction != maud_directionInput || AllocateCaptured(context, entry)
+               ? maud_success
+               : maud_errorCapacity;
+}
+
+// Connects the stream's unit if it has a device; a stream without one
+// waits.
+static maudResult Open(maudContext* context, maudStreamSlot* slot)
+{
+    maudCoreAudioStream* entry = EntryOf(context, slot);
+    maudResult result = Prepare(context, slot);
+    if (result == maud_success && Voiced(&slot->core))
     {
         return OpenVoiced(context, slot);
     }
     // Only a duplex stream gives the voice-processing unit what it plays;
     // an input alone runs on the HAL unit, which processes nothing.
-    if (slot->core.binding.current.index1 == 0)
+    if (result == maud_success && slot->core.binding.current.index1 != 0)
     {
-        return maud_success;
+        result = slot->core.def.objectCount > 0 ? ConnectObjects(context, entry) : Connect(entry);
     }
-    maudResult result = Connect(context, entry);
     if (result != maud_success)
     {
         Disconnect(context, entry);
@@ -718,6 +754,7 @@ static maudStreamSlot* UnitHolder(maudContext* context, maudStreamSlot* slot)
 void maudCoreAudioDetachStream(maudContext* context, maudStreamSlot* slot)
 {
     maudCoreAudioStream* entry = EntryOf(context, slot);
+    maudGiveUpOpening(&entry->opening);
     // The unit plays the output half's frames: it goes before they do.
     // The partner is the stream's other half, whose release frees its
     // buffers.
@@ -731,6 +768,15 @@ void maudCoreAudioDetachStream(maudContext* context, maudStreamSlot* slot)
 void maudCoreAudioReleaseStream(maudContext* context, maudStreamSlot* slot)
 {
     Free(context, EntryOf(context, slot));
+}
+
+void maudCoreAudioGiveUpOpening(maudContext* context, maudStreamSlot* slot)
+{
+    if (EntryOf(context, slot)->opening.underWay)
+    {
+        maudCoreAudioDetachStream(context, slot);
+        maudCoreAudioReleaseStream(context, slot);
+    }
 }
 
 // Stops the stream's unit and gives back its buffers at once, the
@@ -753,12 +799,26 @@ void maudCoreAudioRetargetStream(maudContext* context, maudStreamSlot* slot)
     {
         return;
     }
+    maudCoreAudioGiveUpOpening(context, slot);
     Teardown(context, slot);
     // A failure leaves the stream without a unit; the drain tries again
     // while it runs.
-    if (Open(context, slot) == maud_success && Running(slot))
+    if (!OpensApart(&slot->core))
     {
-        Start(EntryOf(context, slot));
+        if (Open(context, slot) == maud_success && Running(slot))
+        {
+            Start(EntryOf(context, slot));
+        }
+        return;
+    }
+    maudCoreAudioStream* entry = EntryOf(context, slot);
+    if (Prepare(context, slot) != maud_success)
+    {
+        Disconnect(context, entry);
+    }
+    else if (slot->core.binding.current.index1 != 0)
+    {
+        maudBeginOpening(&entry->opening, Connect, entry);
     }
 }
 
@@ -771,6 +831,11 @@ void maudCoreAudioSetStreamActive(maudContext* context, maudStreamSlot* slot, bo
         return;
     }
     maudCoreAudioStream* entry = EntryOf(context, slot);
+    // The drain that takes an opening in starts it if it runs by then.
+    if (entry->opening.underWay)
+    {
+        return;
+    }
     if (!active)
     {
         Stop(entry);
@@ -784,6 +849,38 @@ void maudCoreAudioSetStreamActive(maudContext* context, maudStreamSlot* slot, bo
     Start(entry);
 }
 
+// Takes in an opening that ended. A failure is reported for a stream that
+// waits for it; a stopped one opens as it starts.
+static void EndOpening(maudContext* context, maudStreamSlot* slot, int64_t now)
+{
+    maudCoreAudioStream* entry = EntryOf(context, slot);
+    bool opened = maudEndOpening(&entry->opening) == maud_success;
+    if (!opened)
+    {
+        Disconnect(context, entry);
+    }
+    else if (Running(slot))
+    {
+        Start(entry);
+    }
+    if (opened || maudWantsReopen(slot))
+    {
+        maudReportReopen(context, slot, opened, now);
+    }
+}
+
+// Opens a stream's unit again, and reports what came of it where it has
+// opened, or could not begin to.
+static void Reopen(maudContext* context, maudStreamSlot* slot, int64_t now)
+{
+    maudCoreAudioRetargetStream(context, slot);
+    const maudCoreAudioStream* entry = EntryOf(context, slot);
+    if (!entry->opening.underWay && maudWantsReopen(slot))
+    {
+        maudReportReopen(context, slot, entry->unit != nullptr, now);
+    }
+}
+
 // A started stream left without its unit is reopened, waiting longer
 // after each failure (retry.h): a voice-processing unit the HAL cannot
 // build makes and drops a device of its own each time, which would wake
@@ -795,14 +892,22 @@ void maudCoreAudioResumeStreams(maudContext* context)
     for (uint32_t i = 0; i < context->streams.capacity; ++i)
     {
         maudStreamSlot* slot = &context->streams.slots[i];
+        const maudOpening* opening = &EntryOf(context, slot)->opening;
+        if (opening->underWay)
+        {
+            if (maudOpeningDone(opening))
+            {
+                EndOpening(context, slot, now);
+            }
+            continue;
+        }
         // A voiced output half never has a unit of its own.
         bool ownsUnit = !(Voiced(&slot->core) && slot->core.def.direction == maud_directionOutput);
         maudStreamBinding* binding = &slot->core.binding;
         if (ownsUnit && maudWantsReopen(slot) && binding->current.index1 != 0 &&
             EntryOf(context, slot)->unit == nullptr && maudRetryDue(binding, now))
         {
-            maudCoreAudioRetargetStream(context, slot);
-            maudReportReopen(context, slot, EntryOf(context, slot)->unit != nullptr, now);
+            Reopen(context, slot, now);
         }
     }
 }
@@ -818,14 +923,11 @@ void maudCoreAudioReopenStreams(maudContext* context)
     {
         maudStreamSlot* slot = &context->streams.slots[i];
         // A voiced output half has no unit; its input half reopens both.
-        if (EntryOf(context, slot)->unit == nullptr)
+        // An opening under way may have begun on the old server.
+        const maudCoreAudioStream* entry = EntryOf(context, slot);
+        if (entry->opening.underWay || entry->unit != nullptr)
         {
-            continue;
-        }
-        maudCoreAudioRetargetStream(context, slot);
-        if (maudWantsReopen(slot))
-        {
-            maudReportReopen(context, slot, EntryOf(context, slot)->unit != nullptr, now);
+            Reopen(context, slot, now);
         }
     }
 }

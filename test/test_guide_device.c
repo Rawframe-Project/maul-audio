@@ -11,7 +11,7 @@
 // does when the native backend is another than the one required. ALSA
 // lists its default PCM with no sound card at all; there the suite skips
 // only when the kernel shows no playback PCM and opening a stream on the
-// default fails as the platform's (maud_errorPlatform). Any other failure
+// default waits for the platform (maud_suspendPlatform). Any other failure
 // is the suite's.
 
 #if !defined(_WIN32)
@@ -129,7 +129,7 @@ static bool KernelPlayback(void)
 
 // Whether the native backend opens with an output to play on: it lists
 // one, and, where it is ALSA on a machine whose kernel shows no playback
-// PCM, a stream on the default output does not fail as the platform's.
+// PCM, a stream on the default output does not wait for the platform.
 static bool NativeWithOutput(void)
 {
     maudContextDef def = maudDefaultContextDef();
@@ -150,7 +150,10 @@ static bool NativeWithOutput(void)
         probe.callback = Play;
         probe.user = &synth;
         maudStreamId stream = {0, 0};
-        any = maudCreateStream(context, &probe, &stream) != maud_errorPlatform;
+        maudStreamStatus status = {0};
+        any = maudCreateStream(context, &probe, &stream) != maud_success ||
+              (maudStream_GetStatus(context, stream, &status) == maud_success &&
+               status.suspension != maud_suspendPlatform);
     }
 #endif
     CHECK(maudDestroyContext(context) == maud_success, "destroy the probe");

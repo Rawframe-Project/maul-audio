@@ -1118,9 +1118,26 @@ static bool SignalPulseServer(const char* signal)
     return DriveDaemon("signal", more);
 }
 
+// The longest one drain may take while a stream is rebuilt, against a
+// server that does not answer: well under the two seconds a rebuild
+// waits for it, and well over what a loaded machine takes.
+#define DRAIN_NANOSECONDS 500000000LL
+
+// DrainToSuspended for any stream suspended for the platform, keeping
+// the longest call in longest.
+static bool TimedDrain(maudContext* context, int64_t* longest)
+{
+    int64_t before = maudGetHostNanoseconds();
+    bool suspended = DrainToSuspended(context, maud_suspendPlatform, (maudStreamId){0, 0});
+    int64_t taken = maudGetHostNanoseconds() - before;
+    *longest = taken > *longest ? taken : *longest;
+    return suspended;
+}
+
 // A rebuild that fails: the server ends a playing stream, then stops
 // answering. The stream is suspended for the platform while its rebuild
-// fails, and resumes, playing, once the server answers again.
+// fails, and resumes, playing, once the server answers again. No drain
+// waits for the server meanwhile.
 static void TestRebuildFails(maudContext* context)
 {
     if (!HaveDaemon())
@@ -1140,10 +1157,15 @@ static void TestRebuildFails(maudContext* context)
     CHECK(SignalPulseServer("STOP"), "the server stops answering");
     maudNotification record;
     bool suspended = false;
-    POLL_UNTIL(1000, "the stream's suspension for the platform",
-               suspended = DrainToSuspended(context, maud_suspendPlatform, (maudStreamId){0, 0}),
-               suspended);
+    int64_t longest = 0;
+    POLL_UNTIL(5000, "the stream's suspension for the platform",
+               suspended = TimedDrain(context, &longest), suspended);
     CHECK(SignalPulseServer("CONT"), "the server answers again");
+    CHECK(longest < DRAIN_NANOSECONDS, "no drain waited for the server");
+    if (longest >= DRAIN_NANOSECONDS)
+    {
+        printf("the longest drain took %lld ms\n", (long long)(longest / 1000000));
+    }
     CHECK(suspended, "suspended for the platform while the rebuild fails");
     CHECK(WaitFor(context, maud_notifyStreamResumed, none, &record), "resumed once it works");
     uint32_t resumed = atomic_load(&blocks.count);
@@ -1286,6 +1308,57 @@ static void TestRebuildPacing(maudContext* context)
     CHECK(WaitForBlocks(context, &blocks, resumed + 20), "and plays");
     CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
     StopRefuser(&refuser);
+}
+
+// A stream made while the server refuses its connection waits for the
+// platform and plays once the server takes it. Destroyed while an opening waits for a frozen
+// server, it does not wait with it.
+static void TestHeldStream(maudContext* context)
+{
+    Refuser refuser;
+    if (!StartRefuser(&refuser))
+    {
+        CHECK(false, "a socket of the test's own");
+        return;
+    }
+    char server[80];
+    snprintf(server, sizeof(server), "unix:%s", refuser.path);
+    setenv("PULSE_SERVER", server, 1);
+    Blocks blocks = {0};
+    maudStreamDef def = maudDefaultStreamDef();
+    def.periodFrames = 256;
+    def.callback = CountBlocks;
+    def.user = &blocks;
+    blocks.periodFrames = 256;
+    maudStreamId stream = {0, 0};
+    maudStreamStatus status = {0};
+    CHECK(maudCreateStream(context, &def, &stream) == maud_success &&
+              maudStream_GetStatus(context, stream, &status) == maud_success &&
+              status.suspension == maud_suspendPlatform,
+          "made, it waits");
+    unsetenv("PULSE_SERVER");
+    CHECK(maudStream_Start(context, stream) == maud_success, "started while it waits");
+    maudNotification record;
+    CHECK(WaitFor(context, maud_notifyStreamResumed, (maudDeviceId){0, 0}, &record),
+          "resumed once the server takes it");
+    CHECK(WaitForBlocks(context, &blocks, 20), "and plays");
+    StopRefuser(&refuser);
+    if (HaveDaemon())
+    {
+        CHECK(EndNewestSinkInput(), "the server ends it");
+        // hygiene: lets the stream's thread mark it lost before the next drain
+        Pause(300);
+        CHECK(SignalPulseServer("STOP"), "the server stops answering");
+        int64_t before = maudGetHostNanoseconds();
+        // The first drain begins the rebuild.
+        CHECK(maudContext_NextNotification(context, &record) != maud_errorBusy, "a drain");
+        CHECK(maudDestroyStream(context, stream) == maud_success, "destroyed while it opens");
+        int64_t taken = maudGetHostNanoseconds() - before;
+        CHECK(SignalPulseServer("CONT"), "the server answers again");
+        CHECK(taken < DRAIN_NANOSECONDS, "without waiting for the server");
+        return;
+    }
+    CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
 }
 
 // The server restarted: its devices keep their ids, a playing stream on
@@ -1544,13 +1617,12 @@ static void TestLimits(void)
     CHECK(created, "created once the allocator gives every block");
 }
 
-// PulseAudio has no exclusive mode: a stream asking for it on
-// the default output device is refused, not shared.
 // The loudest input since the peak was cleared reaching at least
-// thousandths within two seconds, or staying below it for half a second.
-static bool Hears(const Blocks* blocks, uint32_t thousandths)
+// thousandths within two seconds of drains, or staying below it for half a
+// second.
+static bool Hears(maudContext* context, const Blocks* blocks, uint32_t thousandths)
 {
-    POLL_UNTIL(2000, "the input to reach its level", (void)0,
+    POLL_UNTIL(2000, "the input to reach its level", Drain(context),
                atomic_load(&blocks->peak) >= thousandths);
     return atomic_load(&blocks->peak) >= thousandths;
 }
@@ -1612,7 +1684,7 @@ static void TestLoopback(maudContext* context)
     Blocks played = {.tone = true};
     maudStreamId tone = OpenStream(context, maud_directionOutput, home, &played);
     CHECK(maudStream_Start(context, tone) == maud_success, "play a tone on the test sink");
-    CHECK(Hears(&heard, 400) && atomic_load(&heard.peak) <= 600, "the tone it plays");
+    CHECK(Hears(context, &heard, 400) && atomic_load(&heard.peak) <= 600, "the tone it plays");
     CHECK(maudDestroyStream(context, loop) == maud_success, "destroy it");
     CHECK(Run("pactl load-module module-null-sink sink_name=maud-pulse-loop "
               "sink_properties=device.description=Loop > /dev/null"),
@@ -1620,21 +1692,22 @@ static void TestLoopback(maudContext* context)
     maudDeviceId away = WaitForKey(context, maud_directionOutput, "maud-pulse-loop");
     Blocks following = {0};
     loop = OpenStream(context, maud_directionLoopback, (maudDeviceId){0, 0}, &following);
-    CHECK(maudStream_Start(context, loop) == maud_success && Hears(&following, 400),
+    CHECK(maudStream_Start(context, loop) == maud_success && Hears(context, &following, 400),
           "one on the default hears the tone");
     maudNotification record;
     CHECK(Run("pactl set-default-sink maud-pulse-loop") &&
               WaitAfterDefault(context, maud_notifyStreamMoved, away, &record),
           "it moves with the default");
-    // hygiene: lets the old sink's sound leave the loopback before the peak is cleared
-    Pause(200);
+    // It runs on the silent sink, opened again, before the peak is cleared.
+    uint32_t moved = atomic_load(&following.count);
+    CHECK(WaitForBlocks(context, &following, moved + 20), "and runs there");
     atomic_store(&following.peak, 0);
     CHECK(StaysBelow(&following, 10), "and hears the silent sink");
     CHECK(Run("pactl set-default-sink maud-test-sink") &&
               WaitAfterDefault(context, maud_notifyStreamMoved, home, &record),
           "back with the default");
     atomic_store(&following.peak, 0);
-    CHECK(Hears(&following, 400), "and hears the tone again");
+    CHECK(Hears(context, &following, 400), "and hears the tone again");
     CHECK(maudDestroyStream(context, loop) == maud_success &&
               maudDestroyStream(context, tone) == maud_success,
           "destroy both");
@@ -1657,6 +1730,8 @@ static void TestLoopback(maudContext* context)
           "PulseAudio cannot leave the host out");
 }
 
+// PulseAudio has no exclusive mode: a stream asking for it on the default
+// output device is refused, not shared.
 static void TestExclusiveRefused(maudContext* context)
 {
     maudStreamDef def = maudDefaultStreamDef();
@@ -1786,6 +1861,7 @@ int main(int argc, char** argv)
     RUN(TestServerEnded(context));
     RUN(TestRebuildFails(context));
     RUN(TestRebuildPacing(context));
+    RUN(TestHeldStream(context));
     RUN(TestRestart(context));
     RUN(TestHostSuspended(context));
     RUN(CHECK(maudDestroyContext(context) == maud_success, "destroy"));

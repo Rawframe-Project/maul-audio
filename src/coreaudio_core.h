@@ -10,6 +10,7 @@
 #include "apple_objects.h"
 #include "context_core.h"
 #include "device.h"
+#include "opening.h"
 
 #include <AudioToolbox/AudioToolbox.h>
 #include <CoreAudio/CoreAudio.h>
@@ -68,6 +69,11 @@ typedef struct maudCoreAudioStream
     maudStreamCore* core;
     AudioComponentInstance unit;
     bool playing;
+    // What an opening needs of the backend: its device and the HAL's calls.
+    AudioObjectID object;
+    const maudCoreAudioHal* hal;
+    // An opening under way (opening.h).
+    maudOpening opening;
     // What the device adds between a buffer's host time and the speaker,
     // or between the microphone and it: its latency, its safety offset
     // and its first stream's latency, in nanoseconds.

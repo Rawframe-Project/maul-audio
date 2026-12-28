@@ -446,6 +446,7 @@ static const maudBackend s_aaudio = {
     .openStream = OpenStream,
     .attachStream = maudAaudioAttachStream,
     .detachStream = maudAaudioDetachStream,
+    .giveUpOpening = maudAaudioGiveUpOpening,
     .setStreamActive = maudAaudioSetStreamActive,
     .exclusive = true,
     .requestFocus = RequestFocus,
