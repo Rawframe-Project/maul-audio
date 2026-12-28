@@ -1621,13 +1621,12 @@ static void TestLimits(void)
     CHECK(created, "created once the allocator gives every block");
 }
 
-// PulseAudio has no exclusive mode: a stream asking for it on
-// the default output device is refused, not shared.
 // The loudest input since the peak was cleared reaching at least
-// thousandths within two seconds, or staying below it for half a second.
-static bool Hears(const Blocks* blocks, uint32_t thousandths)
+// thousandths within two seconds of drains, or staying below it for half a
+// second.
+static bool Hears(maudContext* context, const Blocks* blocks, uint32_t thousandths)
 {
-    POLL_UNTIL(2000, "the input to reach its level", (void)0,
+    POLL_UNTIL(2000, "the input to reach its level", Drain(context),
                atomic_load(&blocks->peak) >= thousandths);
     return atomic_load(&blocks->peak) >= thousandths;
 }
@@ -1689,7 +1688,7 @@ static void TestLoopback(maudContext* context)
     Blocks played = {.tone = true};
     maudStreamId tone = OpenStream(context, maud_directionOutput, home, &played);
     CHECK(maudStream_Start(context, tone) == maud_success, "play a tone on the test sink");
-    CHECK(Hears(&heard, 400) && atomic_load(&heard.peak) <= 600, "the tone it plays");
+    CHECK(Hears(context, &heard, 400) && atomic_load(&heard.peak) <= 600, "the tone it plays");
     CHECK(maudDestroyStream(context, loop) == maud_success, "destroy it");
     CHECK(Run("pactl load-module module-null-sink sink_name=maud-pulse-loop "
               "sink_properties=device.description=Loop > /dev/null"),
@@ -1697,21 +1696,22 @@ static void TestLoopback(maudContext* context)
     maudDeviceId away = WaitForKey(context, maud_directionOutput, "maud-pulse-loop");
     Blocks following = {0};
     loop = OpenStream(context, maud_directionLoopback, (maudDeviceId){0, 0}, &following);
-    CHECK(maudStream_Start(context, loop) == maud_success && Hears(&following, 400),
+    CHECK(maudStream_Start(context, loop) == maud_success && Hears(context, &following, 400),
           "one on the default hears the tone");
     maudNotification record;
     CHECK(Run("pactl set-default-sink maud-pulse-loop") &&
               WaitAfterDefault(context, maud_notifyStreamMoved, away, &record),
           "it moves with the default");
-    // hygiene: lets the old sink's sound leave the loopback before the peak is cleared
-    Pause(200);
+    // It runs on the silent sink, opened again, before the peak is cleared.
+    uint32_t moved = atomic_load(&following.count);
+    CHECK(WaitForBlocks(context, &following, moved + 20), "and runs there");
     atomic_store(&following.peak, 0);
     CHECK(StaysBelow(&following, 10), "and hears the silent sink");
     CHECK(Run("pactl set-default-sink maud-test-sink") &&
               WaitAfterDefault(context, maud_notifyStreamMoved, home, &record),
           "back with the default");
     atomic_store(&following.peak, 0);
-    CHECK(Hears(&following, 400), "and hears the tone again");
+    CHECK(Hears(context, &following, 400), "and hears the tone again");
     CHECK(maudDestroyStream(context, loop) == maud_success &&
               maudDestroyStream(context, tone) == maud_success,
           "destroy both");
@@ -1734,6 +1734,8 @@ static void TestLoopback(maudContext* context)
           "PulseAudio cannot leave the host out");
 }
 
+// PulseAudio has no exclusive mode: a stream asking for it on the default
+// output device is refused, not shared.
 static void TestExclusiveRefused(maudContext* context)
 {
     maudStreamDef def = maudDefaultStreamDef();
