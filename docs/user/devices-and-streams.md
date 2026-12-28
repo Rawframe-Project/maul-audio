@@ -135,7 +135,7 @@ while (maudContext_NextNotification(context, &note) == maud_success)
 }
 ```
 
-The drain does more than read the queue. On PipeWire and PulseAudio it takes in what the sound server reported since the last call and reconnects to a server that restarted; on every backend it tries again to open streams the platform failed to open. A program that never drains keeps stale device lists and leaves such streams waiting.
+The drain does more than read the queue. On PipeWire and PulseAudio it takes in what the sound server reported since the last call and reconnects to a server that restarted; on every backend it tries again to open streams the platform failed to open. A try does not hold the program up: the stream opens on a thread of the library's and a later drain takes it in. Four kinds open inside the drain instead, which then takes as long as the platform does: every stream on iOS, object streams on Windows and macOS, and macOS duplex streams with voice processing. A program that never drains keeps stale device lists and leaves such streams waiting.
 
 When the queue is full, the records that do not fit are counted and one `maud_notifyOverflow` says how many were lost: query the devices and the streams' statuses again. The queue's size is the context def's `limits.notifications`.
 
@@ -152,9 +152,22 @@ Across a restart of the audio service, devices keep their ids while they come ba
 | `maud_suspendPolicy` | The platform holds audio until the user acts: a browser before a gesture, an iOS interruption. | `maudContext_Unlock` from a gesture's handler, or the interruption ending. |
 | `maud_suspendPermission` | The platform has not granted the device: a browser before the user allows the microphone. | The user granting it. |
 | `maud_suspendHost` | The program suspended the context. | `maudContext_SetSuspended(context, false)`. |
-| `maud_suspendPlatform` | The platform failed to open the stream on its device: the device refused the format, or the service is restarting. | The library tries again after a wait that grows to a few seconds, from the drain. |
+| `maud_suspendPlatform` | The platform failed to open the stream on its device: another program holds the device, the device refused the format, or the service is restarting. | The library tries again after a wait that grows to a few seconds, from the drain. |
 
 Each change of state posts `maud_notifyStreamSuspended` or `maud_notifyStreamResumed`. A suspended stream that was started renders nothing until it resumes; the status also counts underruns and overruns the platform revealed.
+
+## A device another program holds
+
+A device can be there and still refuse a stream: another program plays on it exclusively, or the sound server does not answer. `maudCreateStream` then returns `maud_errorPlatform` and makes nothing, and no notification says when the device is free again. A program that wants its stream all the same sets `holdOnRefusal` in the def:
+
+```c
+def.holdOnRefusal = true;
+maudResult result = maudCreateStream(context, &def, &stream);
+```
+
+The stream is made, suspended with `maud_suspendPlatform`. Once started it is tried again from the drain like any stream the platform failed to open, and `maud_notifyStreamResumed` says when it plays. Creation posts nothing, so read the status to learn whether the stream waits. Its format is what the backend settled from the device's listing; should the device open at another rate, `maud_notifyStreamFormatChanged` says so.
+
+Only a refusal that can pass is held. One that would be the same at every try, `maud_errorUnsupported`, refuses the stream as before.
 
 ## Timing and synchronization
 

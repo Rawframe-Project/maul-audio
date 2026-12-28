@@ -10,7 +10,7 @@
 
 #include "maul-audio/offline.h"
 
-#include "clock.h"
+#include "backend_offline.h"
 #include "context.h"
 #include "device.h"
 #include "follow.h"
@@ -50,33 +50,6 @@ static maudResult CheckOffline(maudContext* context)
         return maud_errorBusy;
     }
     return maud_success;
-}
-
-// Holds each stream on a refusing device as a failed reopen does, and
-// lets go one held so whose device takes it again: on another device, a
-// move has already resumed it.
-static void ApplyRefusals(maudContext* context)
-{
-    int64_t now = maudNowNanoseconds();
-    for (uint32_t i = 0; i < context->streams.capacity; ++i)
-    {
-        maudStreamSlot* slot = &context->streams.slots[i];
-        const maudStreamBinding* binding = &slot->core.binding;
-        if (!slot->live || binding->current.index1 == 0)
-        {
-            continue;
-        }
-        const maudDeviceSlot* device = maudFindDevice(context, binding->current);
-        bool refused = device != nullptr && device->refusal != maud_success;
-        if (refused && binding->suspension == maud_suspendNone)
-        {
-            maudReportReopen(context, slot, false, now);
-        }
-        else if (!refused && binding->suspension == maud_suspendPlatform)
-        {
-            maudReportReopen(context, slot, true, now);
-        }
-    }
 }
 
 MAUD_NODISCARD static bool DefValid(const maudOfflineDeviceDef* def)
@@ -121,7 +94,7 @@ maudResult maudCreateOfflineDevice(maudContext* context, const maudOfflineDevice
         .keyLength = def->keyLength,
     };
     result = maudAddDevice(context, &spec, deviceOut);
-    ApplyRefusals(context);
+    maudApplyRefusals(context);
     return result;
 }
 
@@ -138,7 +111,7 @@ maudResult maudDestroyOfflineDevice(maudContext* context, maudDeviceId device)
         return maud_errorStale;
     }
     maudRemoveDevice(context, slot);
-    ApplyRefusals(context);
+    maudApplyRefusals(context);
     return maud_success;
 }
 
@@ -160,7 +133,7 @@ maudResult maudOfflineDevice_SetDefault(maudContext* context, maudDeviceId devic
         return maud_errorStale;
     }
     maudSetDefaultDevice(context, role, device);
-    ApplyRefusals(context);
+    maudApplyRefusals(context);
     return maud_success;
 }
 
@@ -184,7 +157,7 @@ maudResult maudOfflineDevice_SetRefusal(maudContext* context, maudDeviceId devic
         return maud_errorStale;
     }
     slot->refusal = refusal;
-    ApplyRefusals(context);
+    maudApplyRefusals(context);
     return maud_success;
 }
 

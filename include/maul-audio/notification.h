@@ -78,7 +78,9 @@ extern "C"
     /// owns, such as PipeWire, it first takes in what the platform reported
     /// since the last call, without blocking, and reconnects to a platform
     /// service that went away; a host that drains the queue regularly
-    /// keeps the device table current.
+    /// keeps the device table current. It also takes in the streams that
+    /// were opened again and begins the next tries (maud_suspendPlatform),
+    /// which run on threads of the library's where the platform allows.
     ///
     /// @param context          The context.
     /// @param notificationOut  Receives the record; all zero when the

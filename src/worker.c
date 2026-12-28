@@ -39,7 +39,8 @@ static DWORD WINAPI RunWorker(void* user)
     return 0;
 }
 
-bool maudStartWorker(maudWorker* worker, void (*run)(void* user), void* user, const char* name)
+MAUD_NODISCARD static bool Start(maudWorker* worker, void (*run)(void* user), void* user,
+                                 const char* name)
 {
     worker->run = run;
     worker->user = user;
@@ -69,30 +70,46 @@ void maudJoinWorker(maudWorker* worker)
 
 #include <sched.h>
 
-// Asks for the lowest real-time priority, which ordinary users are
-// usually refused; the thread runs at normal priority then.
+// Names the calling thread. Apple's lets a thread name only itself.
+static void NameSelf(const char* name)
+{
+#if defined(__APPLE__)
+    (void)pthread_setname_np(name);
+#else
+    (void)pthread_setname_np(pthread_self(), name);
+#endif
+}
+
+// A real-time thread asks for the lowest real-time priority, which
+// ordinary users are usually refused; it runs at normal priority then.
 static void* RunWorker(void* user)
 {
     maudWorker* worker = user;
-    struct sched_param param = {.sched_priority = sched_get_priority_min(SCHED_FIFO)};
-    (void)pthread_setschedparam(pthread_self(), SCHED_FIFO, &param);
-    (void)pthread_setname_np(pthread_self(), worker->name);
+    if (worker->realtime)
+    {
+        struct sched_param param = {.sched_priority = sched_get_priority_min(SCHED_FIFO)};
+        (void)pthread_setschedparam(pthread_self(), SCHED_FIFO, &param);
+    }
+    NameSelf(worker->name);
     worker->run(worker->user);
     return nullptr;
 }
 
-bool maudStartWorker(maudWorker* worker, void (*run)(void* user), void* user, const char* name)
+MAUD_NODISCARD static bool Start(maudWorker* worker, void (*run)(void* user), void* user,
+                                 const char* name)
 {
     worker->run = run;
     worker->user = user;
     worker->name = name;
     worker->running = pthread_create(&worker->thread, nullptr, RunWorker, worker) == 0;
+#if !defined(__APPLE__)
     // Named here too, so that it carries its name once this returns
     // whether or not it has started yet.
     if (worker->running)
     {
         (void)pthread_setname_np(worker->thread, name);
     }
+#endif
     return worker->running;
 }
 
@@ -106,3 +123,15 @@ void maudJoinWorker(maudWorker* worker)
 }
 
 #endif
+
+bool maudStartWorker(maudWorker* worker, void (*run)(void* user), void* user, const char* name)
+{
+    worker->realtime = true;
+    return Start(worker, run, user, name);
+}
+
+bool maudStartHelper(maudWorker* worker, void (*run)(void* user), void* user, const char* name)
+{
+    worker->realtime = false;
+    return Start(worker, run, user, name);
+}

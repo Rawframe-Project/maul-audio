@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Sirac Ozmen
 //
 // Streams on PulseAudio. Each stream has its own pa_mainloop, pa_context
-// and pa_stream. The control thread connects them corked; while the
+// and pa_stream. The control thread connects them corked as the stream is
+// made, and a thread of its own rebuilds them later (opening.h); while the
 // stream runs, one library thread iterates the loop, and the write and
 // read callbacks move whatever size the server asks for through the
 // stream's fixed-period adapter. Stopping joins the thread and corks.
@@ -13,6 +14,7 @@
 #include "context.h"
 #include "follow.h"
 #include "invariant.h"
+#include "opening.h"
 #include "period.h"
 #include "pulse_core.h"
 #include "retry.h"
@@ -23,6 +25,11 @@
 
 // Loop iterations that send a cork after the thread has stopped.
 #define FLUSH_ITERATIONS 8
+
+// The longest a connection waits before it looks whether it was given up,
+// in microseconds: destroying or moving a stream waits that long for a
+// rebuild under way.
+#define WAIT_SLICE_US 20000
 
 static maudPulseStream* EntryOf(maudContext* context, const maudStreamSlot* slot)
 {
@@ -191,8 +198,8 @@ static int StreamProgress(const maudPulseStream* entry)
     return state == PA_STREAM_READY ? 1 : !PA_STREAM_IS_GOOD(state) ? -1 : 0;
 }
 
-// Runs the stream's loop on the calling thread until progress settles
-// or the deadline passes.
+// Runs the stream's loop on the calling thread until progress settles,
+// the deadline passes or the opening is given up.
 MAUD_NODISCARD static bool WaitFor(maudPulseStream* entry, int (*progress)(const maudPulseStream*),
                                    int64_t deadline)
 {
@@ -200,7 +207,10 @@ MAUD_NODISCARD static bool WaitFor(maudPulseStream* entry, int (*progress)(const
     for (int settled = progress(entry); settled == 0; settled = progress(entry))
     {
         int64_t remaining = deadline - maudPulseNow();
-        if (remaining <= 0 || api->mainloopPrepare(entry->loop, (int)(remaining / 1000) + 1) < 0 ||
+        int64_t wait = remaining / 1000 + 1;
+        wait = wait < WAIT_SLICE_US ? wait : WAIT_SLICE_US;
+        if (remaining <= 0 || atomic_load_explicit(&entry->opening.givenUp, memory_order_acquire) ||
+            api->mainloopPrepare(entry->loop, (int)wait) < 0 ||
             api->mainloopPoll(entry->loop) < 0 || api->mainloopDispatch(entry->loop) < 0)
         {
             return false;
@@ -251,13 +261,38 @@ static void DescribeFormat(const maudStreamCore* core, pa_sample_spec* spec, pa_
     }
 }
 
-// Creates the pa_stream and connects it corked: to the device it was
-// opened on and no other, or to the server's default, which the server
-// moves it with. A loopback stream records the monitor of the sink it
-// is on now, which the server names after the sink, and the library
-// moves it. A period of latency at the server, two queued.
-MAUD_NODISCARD static bool ConnectStream(maudContext* context, maudPulseStream* entry,
-                                         int64_t deadline)
+// Names what the stream connects to: the device it was opened on and no
+// other, or the server's default, which the server moves it with. A
+// loopback stream records the monitor of the sink it is on now, which the
+// server names after the sink, and the library moves it. False for a
+// loopback stream without a sink.
+MAUD_NODISCARD static bool ChooseTarget(maudContext* context, const maudStreamSlot* slot)
+{
+    maudPulse* pulse = context->native;
+    maudPulseStream* entry = EntryOf(context, slot);
+    const maudStreamCore* core = &slot->core;
+    bool loopback = core->def.direction == maud_directionLoopback;
+    const maudDeviceSlot* device =
+        maudFindDevice(context, loopback ? core->binding.current : core->binding.requested);
+    if (device == nullptr)
+    {
+        return !loopback;
+    }
+    // A key is at most the text limit, which the target has room for with
+    // the monitor's suffix.
+    size_t suffix = loopback ? sizeof(MAUD_PULSE_MONITOR) - 1 : 0;
+    MAUD_ASSERT(device->key.length + suffix < pulse->targetBytes);
+    char* target = pulse->targets + (size_t)(slot - context->streams.slots) * pulse->targetBytes;
+    memcpy(target, device->key.bytes, device->key.length);
+    memcpy(target + device->key.length, MAUD_PULSE_MONITOR, suffix);
+    target[device->key.length + suffix] = '\0';
+    entry->target = target;
+    return true;
+}
+
+// Creates the pa_stream and connects it, corked, to its target: a period
+// of latency at the server, two queued.
+MAUD_NODISCARD static bool ConnectStream(maudPulseStream* entry, int64_t deadline)
 {
     const maudPulseApi* api = entry->api;
     maudStreamCore* core = entry->core;
@@ -282,39 +317,24 @@ MAUD_NODISCARD static bool ConnectStream(maudContext* context, maudPulseStream* 
         .minreq = period,
         .fragsize = period,
     };
-    const maudPulse* pulse = context->native;
-    bool loopback = core->def.direction == maud_directionLoopback;
-    const maudDeviceSlot* device =
-        maudFindDevice(context, loopback ? core->binding.current : core->binding.requested);
-    if (loopback && device == nullptr)
-    {
-        return false;
-    }
     // Timing updates keep pa_stream_get_latency current for the clock.
     pa_stream_flags_t flags = PA_STREAM_START_CORKED | PA_STREAM_ADJUST_LATENCY |
                               PA_STREAM_AUTO_TIMING_UPDATE | PA_STREAM_INTERPOLATE_TIMING;
-    const char* target = nullptr;
-    if (device != nullptr)
+    if (entry->target != nullptr)
     {
-        // A key is at most the text limit, which the target has room for
-        // with the monitor's suffix.
-        size_t suffix = loopback ? sizeof(MAUD_PULSE_MONITOR) - 1 : 0;
-        MAUD_ASSERT(device->key.length + suffix < pulse->targetBytes);
-        memcpy(pulse->target, device->key.bytes, device->key.length);
-        memcpy(pulse->target + device->key.length, MAUD_PULSE_MONITOR, suffix);
-        pulse->target[device->key.length + suffix] = '\0';
-        target = pulse->target;
         flags |= PA_STREAM_DONT_MOVE;
     }
+    const char* target = entry->target;
     int connected =
         output ? api->streamConnectPlayback(entry->stream, target, &attr, flags, nullptr, nullptr)
                : api->streamConnectRecord(entry->stream, target, &attr, flags);
     return connected >= 0 && WaitFor(entry, StreamProgress, deadline);
 }
 
-// Builds the stream's connection, corked. Succeeds without one while the
-// server is away.
-static maudResult Connect(maudContext* context, maudStreamSlot* slot)
+// Sets the entry up and begins the connection to the server, without
+// waiting for it. Succeeds without one, the entry unused, while the server
+// is away.
+static maudResult Prepare(maudContext* context, maudStreamSlot* slot)
 {
     maudPulse* pulse = context->native;
     maudPulseStream* entry = EntryOf(context, slot);
@@ -330,23 +350,43 @@ static maudResult Connect(maudContext* context, maudStreamSlot* slot)
     {
         return maud_success;
     }
-    int64_t deadline = maudPulseNow() + MAUD_PULSE_DEADLINE_NS;
     entry->used = true;
     entry->loop = pulse->api.mainloopNew();
     entry->context =
         entry->loop != nullptr
             ? pulse->api.contextNew(pulse->api.mainloopGetApi(entry->loop), "Maul Audio stream")
             : nullptr;
-    bool connected =
-        entry->context != nullptr &&
-        pulse->api.contextConnect(entry->context, nullptr, PA_CONTEXT_NOAUTOSPAWN, nullptr) >= 0 &&
-        WaitFor(entry, ContextProgress, deadline) && ConnectStream(context, entry, deadline);
-    if (!connected)
+    if (entry->context == nullptr || !ChooseTarget(context, slot) ||
+        pulse->api.contextConnect(entry->context, nullptr, PA_CONTEXT_NOAUTOSPAWN, nullptr) < 0)
     {
         Disconnect(entry);
         return maud_errorPlatform;
     }
     return maud_success;
+}
+
+// Waits for the connection Prepare began and connects the stream, corked,
+// up to the deadline; on a failure the entry keeps what it has.
+static maudResult Open(void* user)
+{
+    maudPulseStream* entry = user;
+    int64_t deadline = maudPulseNow() + MAUD_PULSE_DEADLINE_NS;
+    return WaitFor(entry, ContextProgress, deadline) && ConnectStream(entry, deadline)
+               ? maud_success
+               : maud_errorPlatform;
+}
+
+// Begins to rebuild the stream's connection on a thread of its own; false
+// when it could not begin, or the server is away.
+MAUD_NODISCARD static bool BeginRebuild(maudContext* context, maudStreamSlot* slot)
+{
+    maudPulseStream* entry = EntryOf(context, slot);
+    if (Prepare(context, slot) != maud_success || !entry->used)
+    {
+        return false;
+    }
+    maudBeginOpening(&entry->opening, Open, entry);
+    return true;
 }
 
 static void Cork(maudPulseStream* entry, bool cork)
@@ -416,19 +456,43 @@ MAUD_NODISCARD static bool Healthy(const maudPulseStream* entry)
 
 maudResult maudPulseAttachStream(maudContext* context, maudStreamSlot* slot)
 {
-    return Connect(context, slot);
+    maudPulseStream* entry = EntryOf(context, slot);
+    maudResult result = Prepare(context, slot);
+    if (result == maud_success && entry->used)
+    {
+        result = Open(entry);
+        if (result != maud_success)
+        {
+            Disconnect(entry);
+        }
+    }
+    return result;
 }
 
 void maudPulseDetachStream(maudContext* context, maudStreamSlot* slot)
 {
     maudPulseStream* entry = EntryOf(context, slot);
+    maudGiveUpOpening(&entry->opening);
     StopThread(entry);
     Disconnect(entry);
+}
+
+void maudPulseGiveUpOpening(maudContext* context, maudStreamSlot* slot)
+{
+    if (EntryOf(context, slot)->opening.underWay)
+    {
+        maudPulseDetachStream(context, slot);
+    }
 }
 
 void maudPulseSetStreamActive(maudContext* context, maudStreamSlot* slot, bool active)
 {
     maudPulseStream* entry = EntryOf(context, slot);
+    // The drain that takes a rebuild in starts it if it runs by then.
+    if (entry->opening.underWay)
+    {
+        return;
+    }
     if (!active)
     {
         StopThread(entry);
@@ -455,35 +519,24 @@ void maudPulseSetStreamActive(maudContext* context, maudStreamSlot* slot, bool a
     }
     if (!Healthy(entry))
     {
+        // One that cannot begin is begun again by the drain.
         Disconnect(entry);
-        if (Connect(context, slot) != maud_success)
-        {
-            return;
-        }
+        bool begun = BeginRebuild(context, slot);
+        (void)begun;
+        return;
     }
-    if (entry->used)
-    {
-        StartThread(entry);
-    }
+    StartThread(entry);
 }
 
 void maudPulseRetargetStream(maudContext* context, maudStreamSlot* slot)
 {
     maudPulseDetachStream(context, slot);
-    // A failure leaves the stream without a connection; the next drain
-    // tries again if it runs.
-    if (Connect(context, slot) == maud_success &&
-        atomic_load_explicit(&slot->core.state, memory_order_acquire) == maud_streamRunning)
-    {
-        maudPulseSetStreamActive(context, slot, true);
-    }
+    // One that cannot begin leaves the stream without a connection; the
+    // next drain tries again if it runs.
+    bool begun = BeginRebuild(context, slot);
+    (void)begun;
 }
 
-// Rebuilds the started streams the server ended, or that have no
-// connection or no thread, once their retry is due (retry.h): a rebuild
-// waits up to the connection's deadline, so one that fails waits longer
-// before the next, and the stream is suspended with maud_suspendPlatform
-// until one works.
 void maudPulseSuspendStreams(maudContext* context)
 {
     int64_t now = maudNowNanoseconds();
@@ -497,6 +550,34 @@ void maudPulseSuspendStreams(maudContext* context)
     }
 }
 
+MAUD_NODISCARD static bool Running(const maudStreamSlot* slot)
+{
+    return atomic_load_explicit(&slot->core.state, memory_order_acquire) == maud_streamRunning;
+}
+
+// Takes in a rebuild that ended. A failure is reported for a stream that
+// waits for it; a stopped one is rebuilt as it starts.
+static void EndRebuild(maudContext* context, maudStreamSlot* slot, int64_t now)
+{
+    maudPulseStream* entry = EntryOf(context, slot);
+    bool opened = maudEndOpening(&entry->opening) == maud_success;
+    if (!opened)
+    {
+        Disconnect(entry);
+    }
+    else if (Running(slot))
+    {
+        StartThread(entry);
+    }
+    if (opened || maudWantsReopen(slot))
+    {
+        maudReportReopen(context, slot, opened, now);
+    }
+}
+
+// A rebuild waits for the server up to the connection's deadline, on a
+// thread of its own. One that fails waits longer before the next (retry.h),
+// and the stream is suspended with maud_suspendPlatform until one works.
 void maudPulseResumeStreams(maudContext* context)
 {
     int64_t now = maudNowNanoseconds();
@@ -504,10 +585,16 @@ void maudPulseResumeStreams(maudContext* context)
     {
         maudStreamSlot* slot = &context->streams.slots[i];
         maudPulseStream* entry = EntryOf(context, slot);
+        if (entry->opening.underWay)
+        {
+            if (maudOpeningDone(&entry->opening))
+            {
+                EndRebuild(context, slot, now);
+            }
+            continue;
+        }
         bool lost = entry->threadRunning && atomic_load(&entry->lost);
-        bool running =
-            atomic_load_explicit(&slot->core.state, memory_order_acquire) == maud_streamRunning;
-        bool needed = lost || !entry->used || (running && !entry->threadRunning) ||
+        bool needed = lost || !entry->used || (Running(slot) && !entry->threadRunning) ||
                       slot->core.binding.suspension == maud_suspendPlatform;
         if (!needed || !maudWantsReopen(slot) || !maudRetryDue(&slot->core.binding, now))
         {
@@ -518,11 +605,9 @@ void maudPulseResumeStreams(maudContext* context)
             StopThread(entry);
         }
         Disconnect(entry);
-        bool opened = Connect(context, slot) == maud_success && entry->used;
-        if (opened && running)
+        if (!BeginRebuild(context, slot))
         {
-            StartThread(entry);
+            maudReportReopen(context, slot, false, now);
         }
-        maudReportReopen(context, slot, opened, now);
     }
 }

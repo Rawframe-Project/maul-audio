@@ -135,7 +135,7 @@ preset_changed() {
 # The suites of each area, for the changed-files tier.
 base="base allocator buffer layout"
 device="context stream stream_open loopback outputs objects device duplex focus follow device_sync
-    form lifecycle call_back_in sample_convert xrun retry stamp worker utf8 device_refusals refusals
+    form lifecycle call_back_in sample_convert xrun retry stamp opening worker utf8 device_refusals refusals
     versions guide"
 voice="voice_detector gain_control noise_suppressor echo_canceller voice_silence voice_refusals
     voice_dsp"
@@ -185,7 +185,7 @@ labels_for() {
     src/context.* | src/stream* | src/device.* | src/follow.* | src/notify.* | src/period.* | \
         src/focus.* | src/lifecycle.* | src/offline.* | src/backend_offline.c | src/backend.h | \
         src/clock.* | src/duplex.* | src/form.* | src/sample_convert.* | src/thread.* | \
-        src/worker.* | src/xrun.* | src/retry.* | src/context_core.h | include/maul-audio/context.h | \
+        src/worker.* | src/opening.* | src/xrun.* | src/retry.* | src/context_core.h | include/maul-audio/context.h | \
         include/maul-audio/device.h | include/maul-audio/stream.h | include/maul-audio/notification.h | \
         include/maul-audio/offline.h | include/maul-audio/objects.h | include/maul-audio/focus.h)
         echo "$device" ;;

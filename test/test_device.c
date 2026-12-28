@@ -731,6 +731,98 @@ static void TestRefusedDevice(void)
     CHECK(maudDestroyContext(context) == maud_success, "destroy");
 }
 
+// Creates a stream of the direction on the defaults, held if its device
+// refuses it, and returns what creation said.
+static maudResult TryHeld(maudContext* context, maudDirection direction, Blocks* blocks,
+                          maudStreamId* streamOut)
+{
+    maudStreamDef def = maudDefaultStreamDef();
+    def.mode = maud_modePull;
+    def.direction = direction;
+    def.callback = Count;
+    def.user = blocks;
+    def.holdOnRefusal = true;
+    *streamOut = (maudStreamId){7, 7};
+    return maudCreateStream(context, &def, streamOut);
+}
+
+static maudSuspendReason SuspensionOf(const maudContext* context, maudStreamId stream)
+{
+    maudStreamStatus status = {.suspension = -1};
+    CHECK(maudStream_GetStatus(context, stream, &status) == maud_success, "a status");
+    return status.suspension;
+}
+
+// A stream asked to be held is made on a device that refuses it for now,
+// in the format it will have, and runs once the device takes it; one the
+// device can never take is refused all the same.
+static void TestHeldStream(void)
+{
+    maudContext* context = Offline(64);
+    Blocks blocks = {0};
+    maudDeviceId device = {0, 0};
+    CHECK(maudContext_GetDefaultDevice(context, maud_directionOutput, maud_roleGeneral, &device) ==
+              maud_success,
+          "the default output");
+    CHECK(maudOfflineDevice_SetRefusal(context, device, maud_errorUnsupported) == maud_success,
+          "it refuses the format");
+    maudStreamId stream;
+    CHECK(TryHeld(context, maud_directionOutput, &blocks, &stream) == maud_errorUnsupported &&
+              stream.index1 == 0,
+          "nothing is held for a device that cannot run it");
+    CHECK(maudOfflineDevice_SetRefusal(context, device, maud_errorPlatform) == maud_success,
+          "another program holds it");
+    CHECK(TryHeld(context, maud_directionOutput, &blocks, &stream) == maud_success,
+          "the stream is made");
+    maudStreamStatus status = {0};
+    maudStreamFormat format = {0};
+    CHECK(maudStream_GetStatus(context, stream, &status) == maud_success && !status.started &&
+              status.suspension == maud_suspendPlatform && Same(status.device, device),
+          "suspended for the platform, on its device");
+    CHECK(maudStream_GetFormat(context, stream, &format) == maud_success &&
+              format.sampleRate == 48000 && format.periodFrames == 480,
+          "in the device's format");
+    float frames[2 * 16];
+    CHECK(maudStream_Start(context, stream) == maud_success &&
+              maudStream_Render(context, stream, frames, 16) == maud_errorState,
+          "started, it waits");
+    ExpectDrained(context, "its creation posts nothing, nor does waiting");
+    CHECK(maudOfflineDevice_SetRefusal(context, device, maud_success) == maud_success, "cleared");
+    ExpectStream(context, maud_notifyStreamResumed, stream, maud_suspendNone, "it resumes");
+    CHECK(maudStream_Render(context, stream, frames, 16) == maud_success, "and renders");
+    CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
+
+    // The input half of a duplex stream refused holds the whole.
+    maudDeviceId microphone = {0, 0};
+    CHECK(maudContext_GetDefaultDevice(context, maud_directionInput, maud_roleGeneral,
+                                       &microphone) == maud_success &&
+              maudOfflineDevice_SetRefusal(context, microphone, maud_errorPlatform) == maud_success,
+          "the microphone is held");
+    CHECK(TryHeld(context, maud_directionDuplex, &blocks, &stream) == maud_success &&
+              SuspensionOf(context, stream) == maud_suspendPlatform,
+          "a duplex stream waits for it");
+    CHECK(maudOfflineDevice_SetRefusal(context, microphone, maud_success) == maud_success &&
+              SuspensionOf(context, stream) == maud_suspendNone,
+          "and is let go with it");
+    ExpectStream(context, maud_notifyStreamResumed, stream, maud_suspendNone, "resumed");
+    CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
+
+    // Made while the host is suspended, it waits for the host first, and
+    // then for the device, which the drain finds.
+    CHECK(maudContext_SetSuspended(context, true) == maud_success &&
+              maudOfflineDevice_SetRefusal(context, device, maud_errorPlatform) == maud_success &&
+              TryHeld(context, maud_directionOutput, &blocks, &stream) == maud_success &&
+              maudStream_Start(context, stream) == maud_success,
+          "made and started while suspended");
+    CHECK(SuspensionOf(context, stream) == maud_suspendHost, "it waits for the host");
+    CHECK(maudContext_SetSuspended(context, false) == maud_success, "the host comes back");
+    ExpectStream(context, maud_notifyStreamResumed, stream, maud_suspendNone, "resumed by it");
+    ExpectStream(context, maud_notifyStreamSuspended, stream, maud_suspendPlatform,
+                 "and held by the device");
+    ExpectDrained(context, "once");
+    CHECK(maudDestroyContext(context) == maud_success, "destroy");
+}
+
 static void TestScriptGuards(void)
 {
     maudOfflineDeviceDef def = maudDefaultOfflineDeviceDef();
@@ -795,6 +887,7 @@ int main(void)
     TestSpatializerChanges();
     TestFormatChanges();
     TestRefusedDevice();
+    TestHeldStream();
     TestScriptGuards();
     return s_failures == 0 ? 0 : 1;
 }

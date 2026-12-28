@@ -10,6 +10,7 @@
 #include "alsa_chmap.h"
 #include "alsa_scan.h"
 #include "context_core.h"
+#include "opening.h"
 #include "worker.h"
 
 #include <poll.h>
@@ -28,6 +29,13 @@ typedef struct maudAlsaStream
     const maudAlsaApi* api;
     maudStreamCore* core;
     snd_pcm_t* pcm;
+    // What an opening opens, and what it found: the PCM's name; the rate
+    // it runs at, and whether its channels are in another order.
+    char name[MAUD_ALSA_NAME_BYTES];
+    uint32_t rate;
+    bool reorder;
+    // An opening under way (opening.h).
+    maudOpening opening;
     // The eventfd first, then the PCM's descriptors.
     struct pollfd* fds;
     uint32_t fdCount;

@@ -293,7 +293,7 @@ if(MAUL_AUDIO_WASAPI)
     target_sources(maul-audio PRIVATE src/backend_wasapi.c src/wasapi_format.c
         src/wasapi_exclusive.c src/wasapi_notify.c src/wasapi_apartment.c src/wasapi_objects.c src/wasapi_stream.c
         src/wasapi_voice.c
-        src/worker.c)
+        src/opening.c src/worker.c)
     target_compile_definitions(maul-audio PRIVATE MAUD_HAVE_WASAPI=1 _WIN32_WINNT=0x0A00)
     # COM for the devices and clients, avrt for MMCSS on stream threads.
     target_link_libraries(maul-audio PRIVATE ole32 avrt)
@@ -303,7 +303,7 @@ endif()
 if(MAUL_AUDIO_COREAUDIO)
     target_sources(maul-audio PRIVATE src/apple_objects.c src/backend_coreaudio.c
         src/coreaudio_form.c src/coreaudio_hog.c src/coreaudio_labels.c src/coreaudio_layout.c
-        src/coreaudio_listen.c src/coreaudio_stream.c)
+        src/coreaudio_listen.c src/coreaudio_stream.c src/opening.c src/worker.c)
     target_compile_definitions(maul-audio PRIVATE MAUD_HAVE_COREAUDIO=1)
     target_link_libraries(maul-audio PRIVATE "-framework CoreAudio" "-framework AudioToolbox"
         "-framework CoreFoundation")
@@ -315,7 +315,9 @@ endif()
 
 # AAudio, on Android 11 (API 30) and later, through the NDK's library.
 if(MAUL_AUDIO_AAUDIO)
-    target_sources(maul-audio PRIVATE src/backend_aaudio.c src/aaudio_java.c src/aaudio_stream.c)
+    target_sources(maul-audio PRIVATE src/backend_aaudio.c src/aaudio_java.c src/aaudio_stream.c
+        src/opening.c src/worker.c)
+    set_source_files_properties(src/worker.c PROPERTIES COMPILE_DEFINITIONS _GNU_SOURCE)
     target_compile_definitions(maul-audio PRIVATE MAUD_HAVE_AAUDIO=1)
     target_link_libraries(maul-audio PRIVATE aaudio ${CMAKE_DL_LIBS})
 endif()
@@ -362,9 +364,10 @@ if(MAUL_AUDIO_DEVICE AND NOT MAUL_AUDIO_PRIVATE_BACKEND STREQUAL "")
     target_compile_definitions(maul-audio PRIVATE MAUD_HAVE_PRIVATE_BACKEND=1)
 endif()
 
-# Each running PulseAudio or ALSA stream has a library thread.
+# Each running PulseAudio or ALSA stream has a library thread, and one
+# that is opened again.
 if(MAUL_AUDIO_PULSE OR MAUL_AUDIO_ALSA)
-    target_sources(maul-audio PRIVATE src/worker.c)
+    target_sources(maul-audio PRIVATE src/opening.c src/worker.c)
     set_source_files_properties(src/worker.c PROPERTIES COMPILE_DEFINITIONS _GNU_SOURCE)
     find_package(Threads REQUIRED)
     target_link_libraries(maul-audio PRIVATE Threads::Threads)
@@ -491,7 +494,9 @@ if(MAUL_AUDIO_BUILD_TESTS AND MAUL_AUDIO_DEVICE)
         maul_add_test(private_backend)
     endif()
     # The worker thread, where a backend builds it.
-    if(MAUL_AUDIO_WASAPI OR MAUL_AUDIO_PULSE OR MAUL_AUDIO_ALSA)
+    if(MAUL_AUDIO_WASAPI OR MAUL_AUDIO_PULSE OR MAUL_AUDIO_ALSA OR MAUL_AUDIO_COREAUDIO OR
+       MAUL_AUDIO_AAUDIO)
+        maul_add_test(opening WHITEBOX)
         maul_add_test(worker WHITEBOX)
     endif()
     maul_add_test(stream)

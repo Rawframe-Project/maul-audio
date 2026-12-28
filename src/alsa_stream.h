@@ -19,6 +19,14 @@ maudResult maudAlsaAttachStream(maudContext* context, maudStreamSlot* slot);
 // Joins the stream's thread and closes its PCM.
 void maudAlsaDetachStream(maudContext* context, maudStreamSlot* slot);
 
+// Ends an opening under way and releases what it had opened.
+void maudAlsaGiveUpOpening(maudContext* context, maudStreamSlot* slot);
+
+// Takes in the openings that ended, and begins one, on a thread of its own
+// (opening.h), for every started stream without a PCM, as one held when
+// its device refused it, once its retry is due.
+void maudAlsaResumeStreams(maudContext* context);
+
 // Gives back the stream's descriptors and buffers, once detached.
 void maudAlsaReleaseStream(maudContext* context, maudStreamSlot* slot);
 

@@ -334,24 +334,25 @@ static void Disconnect(maudContext* context, maudWasapiStream* entry)
     Free(context, entry);
 }
 
-// The stream's device as an IMMDevice, or NULL.
-static IMMDevice* OpenDevice(maudContext* context, const maudStreamCore* core)
+// Notes the stream's device by its id, for the opening.
+static void NameDevice(maudContext* context, maudWasapiStream* entry)
 {
-    maudWasapi* wasapi = context->native;
-    const maudDeviceSlot* slot = maudFindDevice(context, core->binding.current);
-    wchar_t id[MAUD_WASAPI_KEY_BYTES];
-    IMMDevice* device = nullptr;
+    const maudDeviceSlot* slot = maudFindDevice(context, entry->core->binding.current);
     int length = slot != nullptr
-                     ? MultiByteToWideChar(CP_UTF8, 0, slot->key.bytes, (int)slot->key.length, id,
-                                           MAUD_WASAPI_KEY_BYTES - 1)
+                     ? MultiByteToWideChar(CP_UTF8, 0, slot->key.bytes, (int)slot->key.length,
+                                           entry->endpoint, MAUD_WASAPI_KEY_BYTES - 1)
                      : 0;
-    if (length <= 0)
-    {
-        return nullptr;
-    }
-    id[length] = 0;
-    return SUCCEEDED(IMMDeviceEnumerator_GetDevice(wasapi->enumerator, id, &device)) ? device
-                                                                                     : nullptr;
+    entry->endpoint[length > 0 ? length : 0] = 0;
+}
+
+// The stream's device as an IMMDevice, or NULL.
+static IMMDevice* OpenDevice(const maudWasapiStream* entry)
+{
+    IMMDevice* device = nullptr;
+    return entry->endpoint[0] != 0 && SUCCEEDED(IMMDeviceEnumerator_GetDevice(
+                                          entry->enumerator, entry->endpoint, &device))
+               ? device
+               : nullptr;
 }
 
 // The stream's wave format: 32-bit float at its rate with its layout's
@@ -432,33 +433,35 @@ static maudResult AllocateBuffers(maudContext* context, maudWasapiStream* entry,
     return maud_success;
 }
 
-// An object stream's events and spatial render stream, on device.
-static maudResult ConnectObjects(maudContext* context, maudWasapiStream* entry, IMMDevice* device)
+// An object stream's events and spatial render stream, on its device. Its
+// storage comes from the context once the device says its size, so it
+// opens on the control thread.
+static maudResult ConnectObjects(maudContext* context, maudWasapiStream* entry)
 {
-    entry->bufferEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    entry->stopEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    if (entry->bufferEvent == nullptr || entry->stopEvent == nullptr)
-    {
-        return maud_errorPlatform;
-    }
-    return maudWasapiOpenObjects(context, device, entry->core, entry->bufferEvent, &entry->objects);
-}
-
-// Opens and initializes the client and its service, and the events.
-static maudResult Connect(maudContext* context, maudWasapiStream* entry)
-{
-    // A new client on a new device reports again, if it can.
-    maudResetVoice(entry->core);
-    IMMDevice* device = OpenDevice(context, entry->core);
+    IMMDevice* device = OpenDevice(entry);
     if (device == nullptr)
     {
         return maud_errorPlatform;
     }
-    if (entry->core->def.objectCount > 0)
+    entry->bufferEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    entry->stopEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    maudResult result = entry->bufferEvent != nullptr && entry->stopEvent != nullptr
+                            ? maudWasapiOpenObjects(context, device, entry->core,
+                                                    entry->bufferEvent, &entry->objects)
+                            : maud_errorPlatform;
+    IMMDevice_Release(device);
+    return result;
+}
+
+// Opens and initializes the client and its service, and the events. On a
+// failure the entry keeps what it has.
+static maudResult Connect(void* user)
+{
+    maudWasapiStream* entry = user;
+    IMMDevice* device = OpenDevice(entry);
+    if (device == nullptr)
     {
-        maudResult connected = ConnectObjects(context, entry, device);
-        IMMDevice_Release(device);
-        return connected;
+        return maud_errorPlatform;
     }
     HRESULT activated =
         IMMDevice_Activate(device, &s_iidAudioClient, CLSCTX_ALL, nullptr, (void**)&entry->client);
@@ -517,15 +520,29 @@ static maudResult Connect(maudContext* context, maudWasapiStream* entry)
     {
         entry->clockFrequency = 0;
     }
-    return AllocateBuffers(context, entry, frames, output);
+    return maud_success;
 }
 
-// Connects the stream's client if it has a device; a stream without one
-// waits.
-static maudResult Open(maudContext* context, maudStreamSlot* slot)
+// Connect on a thread of its own, in the multithreaded apartment as the
+// backend's other threads are, whose objects they share.
+static maudResult ConnectApart(void* user)
 {
+    bool joined = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+    maudResult result = Connect(user);
+    if (joined)
+    {
+        CoUninitialize();
+    }
+    return result;
+}
+
+// Sets the entry up for a new client; false for a stream without a
+// device, which waits for one.
+MAUD_NODISCARD static bool Prepare(maudContext* context, maudStreamSlot* slot)
+{
+    maudWasapi* wasapi = context->native;
     maudWasapiStream* entry = EntryOf(context, slot);
-    *entry = (maudWasapiStream){.core = &slot->core};
+    *entry = (maudWasapiStream){.core = &slot->core, .enumerator = wasapi->enumerator};
     // An input that ran on another client, before a move or a lost
     // device's reopen, starts its next block afresh.
     if (slot->core.def.direction != maud_directionOutput)
@@ -534,9 +551,23 @@ static maudResult Open(maudContext* context, maudStreamSlot* slot)
     }
     if (slot->core.binding.current.index1 == 0)
     {
-        return maud_success;
+        return false;
     }
-    maudResult result = Connect(context, entry);
+    // A new client on a new device reports again, if it can.
+    maudResetVoice(entry->core);
+    NameDevice(context, entry);
+    return true;
+}
+
+// Gives a connected client its buffers, or closes one that failed.
+static maudResult Finish(maudContext* context, maudStreamSlot* slot, maudResult result)
+{
+    maudWasapiStream* entry = EntryOf(context, slot);
+    if (result == maud_success && entry->client != nullptr)
+    {
+        result = AllocateBuffers(context, entry, entry->bufferFrames,
+                                 slot->core.def.direction == maud_directionOutput);
+    }
     if (result != maud_success)
     {
         Disconnect(context, entry);
@@ -544,6 +575,19 @@ static maudResult Open(maudContext* context, maudStreamSlot* slot)
     }
     entry->device = slot->core.binding.current;
     return maud_success;
+}
+
+// Connects the stream's client if it has a device; a stream without one
+// waits.
+static maudResult Open(maudContext* context, maudStreamSlot* slot)
+{
+    if (!Prepare(context, slot))
+    {
+        return maud_success;
+    }
+    maudWasapiStream* entry = EntryOf(context, slot);
+    return Finish(context, slot,
+                  slot->core.def.objectCount > 0 ? ConnectObjects(context, entry) : Connect(entry));
 }
 
 // Whether the stream has a client, or an object stream its spatial
@@ -603,8 +647,20 @@ maudResult maudWasapiAttachStream(maudContext* context, maudStreamSlot* slot)
 void maudWasapiDetachStream(maudContext* context, maudStreamSlot* slot)
 {
     maudWasapiStream* entry = EntryOf(context, slot);
+    maudGiveUpOpening(&entry->opening);
     Stop(entry);
     Shut(entry);
+}
+
+bool maudWasapiOpeningUnderWay(maudContext* context, const maudStreamSlot* slot)
+{
+    return EntryOf(context, slot)->opening.underWay;
+}
+
+void maudWasapiGiveUpOpening(maudContext* context, maudStreamSlot* slot)
+{
+    maudWasapiDetachStream(context, slot);
+    maudWasapiReleaseStream(context, slot);
 }
 
 void maudWasapiReleaseStream(maudContext* context, maudStreamSlot* slot)
@@ -618,15 +674,28 @@ void maudWasapiRetargetStream(maudContext* context, maudStreamSlot* slot)
     maudWasapiReleaseStream(context, slot);
     // A failure leaves the stream without a client; the drain tries
     // again while it runs.
-    if (Open(context, slot) == maud_success && Running(slot))
+    if (slot->core.def.objectCount > 0)
     {
-        Start(EntryOf(context, slot));
+        if (Open(context, slot) == maud_success && Running(slot))
+        {
+            Start(EntryOf(context, slot));
+        }
+    }
+    else if (Prepare(context, slot))
+    {
+        maudWasapiStream* entry = EntryOf(context, slot);
+        maudBeginOpening(&entry->opening, ConnectApart, entry);
     }
 }
 
 void maudWasapiSetStreamActive(maudContext* context, maudStreamSlot* slot, bool active)
 {
     maudWasapiStream* entry = EntryOf(context, slot);
+    // The drain that takes an opening in starts it if it runs by then.
+    if (entry->opening.underWay)
+    {
+        return;
+    }
     if (!active)
     {
         Stop(entry);
@@ -640,11 +709,15 @@ void maudWasapiSetStreamActive(maudContext* context, maudStreamSlot* slot, bool 
     Start(entry);
 }
 
-// A started stream whose thread ended on a failure, or that has no
-// client, once its retry is due (retry.h).
+// A stream whose opening ended, or a started one whose thread ended on a
+// failure, or that has no client, once its retry is due (retry.h).
 MAUD_NODISCARD static bool ToResume(maudContext* context, maudStreamSlot* slot, int64_t now)
 {
     const maudWasapiStream* entry = EntryOf(context, slot);
+    if (entry->opening.underWay)
+    {
+        return maudOpeningDone(&entry->opening);
+    }
     bool ended = entry->threadRunning && atomic_load_explicit(&entry->failed, memory_order_acquire);
     return maudWantsReopen(slot) && (ended || !Connected(entry)) &&
            maudRetryDue(&slot->core.binding, now);
@@ -663,6 +736,22 @@ bool maudWasapiStreamsToResume(maudContext* context)
     return false;
 }
 
+// Takes in an opening that ended. A failure is reported for a stream that
+// waits for it; a stopped one opens as it starts.
+static void EndOpening(maudContext* context, maudStreamSlot* slot, int64_t now)
+{
+    maudWasapiStream* entry = EntryOf(context, slot);
+    bool opened = Finish(context, slot, maudEndOpening(&entry->opening)) == maud_success;
+    if (opened && Running(slot))
+    {
+        Start(entry);
+    }
+    if (opened || maudWantsReopen(slot))
+    {
+        maudReportReopen(context, slot, opened, now);
+    }
+}
+
 // A failed reopen waits longer each time, so that a drain the host
 // calls in a loop does not cross to the apartment's thread on every
 // call for an endpoint that stays unusable.
@@ -672,9 +761,19 @@ void maudWasapiResumeStreams(maudContext* context)
     for (uint32_t i = 0; i < context->streams.capacity; ++i)
     {
         maudStreamSlot* slot = &context->streams.slots[i];
-        if (ToResume(context, slot, now))
+        if (!ToResume(context, slot, now))
         {
-            maudWasapiRetargetStream(context, slot);
+            continue;
+        }
+        if (EntryOf(context, slot)->opening.underWay)
+        {
+            EndOpening(context, slot, now);
+            continue;
+        }
+        maudWasapiRetargetStream(context, slot);
+        // An object stream has opened already, or failed to.
+        if (slot->core.def.objectCount > 0)
+        {
             maudReportReopen(context, slot, Connected(EntryOf(context, slot)), now);
         }
     }

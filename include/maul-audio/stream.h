@@ -197,6 +197,15 @@ extern "C"
         // PulseAudio and the web have no way, and WASAPI's process
         // loopback is not yet offered. Other streams take false.
         bool loopbackExcludesSelf;
+        // Whether a stream its device refuses with maud_errorPlatform as it
+        // is created (another program holds the device, the audio service
+        // does not answer) is made all the same: suspended with
+        // maud_suspendPlatform, in the format the backend settled from what
+        // the device lists. Once started, it is opened by the drain's
+        // tries as a stream that moved to such a device is. A device that
+        // cannot run the stream at all (maud_errorUnsupported) refuses it
+        // either way. False, the default, makes nothing on any refusal.
+        bool holdOnRefusal;
         // An output stream's positioned objects, up to
         // MAUD_MAX_STREAM_OBJECTS: an object stream (maul-audio/objects.h),
         // whose layout is its bed's. Shared only; refused with
@@ -250,10 +259,11 @@ extern "C"
         // The host suspended the context (maudContext_SetSuspended): its
         // application is in the background, hidden, or asleep.
         maud_suspendHost = 5,
-        // The platform failed to open it on its device: the device
-        // refused its format, or the audio service is restarting. The
-        // library tries again after a wait that grows to a few seconds,
-        // and resumes it once it opens.
+        // The platform failed to open it on its device: another program
+        // holds the device, the device refused its format, or the audio
+        // service is restarting. The library tries again after a wait that
+        // grows to a few seconds, and resumes it once it opens. A stream
+        // may be created so (maudStreamDef.holdOnRefusal).
         maud_suspendPlatform = 6,
     };
 
@@ -337,7 +347,10 @@ extern "C"
     ///         Core Audio, iOS and AAudio have no loopback, and no platform
     ///         an exclusive one);
     ///         `maud_errorCapacity` past the stream or period limit or when the
-    ///         allocator fails; `maud_errorBusy` on a thread rendering one of
+    ///         allocator fails; `maud_errorPlatform` when the platform failed to
+    ///         open it on its device, unless the def holds such a stream
+    ///         (holdOnRefusal), whose status then says maud_suspendPlatform;
+    ///         `maud_errorBusy` on a thread rendering one of
     ///         the context's streams or running its allocator.
     /// @par Thread safety
     /// Safe from any thread; the context is used by one thread at a time.

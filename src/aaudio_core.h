@@ -8,6 +8,7 @@
 
 #include "context_core.h"
 #include "device.h"
+#include "opening.h"
 
 #include <aaudio/AAudio.h>
 #include <jni.h>
@@ -19,6 +20,12 @@ typedef struct maudAaudioStream
 {
     maudStreamCore* core;
     AAudioStream* stream;
+    // What an opening needs of the backend: the id of its device, negative
+    // for one no longer listed, and the calls later Androids have.
+    int32_t device;
+    const struct maudAaudioLate* late;
+    // An opening under way (opening.h).
+    maudOpening opening;
     bool playing;
     // Whether the stream was ever started, so that callbacks of it may
     // still be in flight when it is closed.

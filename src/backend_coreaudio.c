@@ -433,6 +433,7 @@ static const maudBackend s_coreaudio = {
     .exclusive = true,
     .attachStream = maudCoreAudioAttachStream,
     .detachStream = maudCoreAudioDetachStream,
+    .giveUpOpening = maudCoreAudioGiveUpOpening,
     .releaseStream = maudCoreAudioReleaseStream,
     .setStreamActive = maudCoreAudioSetStreamActive,
     .retargetStream = maudCoreAudioRetargetStream,

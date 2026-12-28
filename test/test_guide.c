@@ -148,6 +148,32 @@ static void GuideNotifications(void)
     CHECK(maudDestroyContext(context) == maud_success, "destroy");
 }
 
+// A device another program holds, offline a device made to refuse: the
+// stream is made and waits.
+static void GuideHeldDevice(void)
+{
+    maudContext* context = OfflineContext();
+    maudDeviceId device = {0, 0};
+    CHECK(maudContext_GetDefaultDevice(context, maud_directionOutput, maud_roleGeneral, &device) ==
+                  maud_success &&
+              maudOfflineDevice_SetRefusal(context, device, maud_errorPlatform) == maud_success,
+          "the default output refuses");
+    maudStreamDef def = maudDefaultStreamDef();
+    def.mode = maud_modePull;
+    def.callback = Play;
+    maudStreamId stream = {0, 0};
+    // clang-format off
+    def.holdOnRefusal = true;
+    maudResult result = maudCreateStream(context, &def, &stream);
+    // clang-format on
+    maudStreamStatus status = {0};
+    CHECK(result == maud_success &&
+              maudStream_GetStatus(context, stream, &status) == maud_success &&
+              status.suspension == maud_suspendPlatform,
+          "the hold snippet makes a stream that waits");
+    CHECK(maudDestroyContext(context) == maud_success, "destroy");
+}
+
 // What a loopback stream heard: its frames and its loudest sample.
 typedef struct Heard
 {
@@ -591,6 +617,7 @@ int main(void)
 {
     GuideDevices();
     GuideNotifications();
+    GuideHeldDevice();
     GuideOffline();
     GuideNoise();
     GuideEcho();

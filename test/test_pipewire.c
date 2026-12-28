@@ -1022,6 +1022,38 @@ static void TestRebuildFails(maudContext* context)
     CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
 }
 
+// A stream made while the daemon does not answer: held, it waits for the
+// platform and plays once the daemon answers.
+static void TestHeldStream(maudContext* context)
+{
+    if (!HaveDaemon())
+    {
+        return;
+    }
+    Blocks blocks = {.periodFrames = 256, .context = context};
+    maudStreamDef def = maudDefaultStreamDef();
+    def.periodFrames = 256;
+    def.callback = CountBlocks;
+    def.user = &blocks;
+    def.holdOnRefusal = true;
+    CHECK(SignalDaemon("STOP"), "the daemon stops answering");
+    maudStreamId stream = {0, 0};
+    maudResult made = maudCreateStream(context, &def, &stream);
+    CHECK(SignalDaemon("CONT"), "the daemon answers again");
+    blocks.stream = stream;
+    maudStreamStatus status = {0};
+    CHECK(made == maud_success && maudStream_GetStatus(context, stream, &status) == maud_success &&
+              status.suspension == maud_suspendPlatform,
+          "held, it waits for the platform");
+    CHECK(maudStream_Start(context, stream) == maud_success, "started while it waits");
+    bool resumed = false;
+    POLL_UNTIL(NOTICE_MS, "the held stream's resumption",
+               resumed = DrainToStream(context, maud_notifyStreamResumed, maud_suspendNone),
+               resumed);
+    CHECK(resumed && WaitForBlocks(context, &blocks, 20), "resumed once it opens, it plays");
+    CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
+}
+
 // PipeWire cannot say whether it spatializes a stream: a stream marked
 // contentSpatialized reports the mark's fate as unknown, an unmarked one
 // as no mark.
@@ -1718,6 +1750,7 @@ int main(int argc, char** argv)
     TestDestroyWhileRendering(context);
     TestGraphEnded(context);
     TestRebuildFails(context);
+    TestHeldStream(context);
     StopHelper(&helper);
     CHECK(maudDestroyContext(context) == maud_success, "destroy");
     TestLimits();

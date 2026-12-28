@@ -6,6 +6,8 @@ What happens between a platform's audio callback and the host's, and why each pi
 
 `maudCreateStream` checks the def's ranges, then asks the backend to settle a format on the device the stream starts on (`openStream` in [backend.h](../../src/backend.h)): the rate from the policy, the period, the layout. A backend refuses what its platform cannot run (`maud_errorUnsupported`) instead of converting behind the host's back: a stream never resamples unless its policy is `maud_ratePlatformConverted`, and then the platform's converter does it, never the library's. A stream with no device yet (following a default of a direction with none) settles on the backend's assumed rate and is suspended.
 
+A device may refuse a stream it could run: another program holds it, or the server does not answer. The backend's attach then returns `maud_errorPlatform`, which refuses the stream unless its def holds it (`holdOnRefusal`): the stream is made without its platform side, suspended with `maud_suspendPlatform`, and opened by the drain's tries ([Devices](devices.md#the-drain)). It has a format from the start, since the format is settled before the attach.
+
 [stream_open.c](../../src/stream_open.c) then allocates the stream's one block (the period buffer, the objects of an object stream, a duplex ring) and the backend attaches its platform side. The library allocates nothing for the stream after this: a move, even to a device at another rate, reuses the block, since the period in frames does not change.
 
 ## The fixed period

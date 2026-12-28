@@ -322,6 +322,28 @@ static void TestServerEnded(maudContext* context)
     CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
 }
 
+// A PCM that fails to open while the server behind it is not there: asked
+// to be held, the stream is made, waits for the platform and plays once
+// the PCM opens.
+static void TestHeldStream(maudContext* context)
+{
+    Blocks blocks = {0};
+    maudStreamDef def = maudDefaultStreamDef();
+    def.holdOnRefusal = true;
+    setenv("PULSE_SERVER", "unix:/nonexistent/maud-no-server", 1);
+    maudStreamId stream = OpenDefault(context, maud_directionOutput, &blocks, &def);
+    maudStreamStatus status = {0};
+    CHECK(maudStream_GetStatus(context, stream, &status) == maud_success &&
+              status.suspension == maud_suspendPlatform,
+          "held, it waits for the platform");
+    unsetenv("PULSE_SERVER");
+    CHECK(maudStream_Start(context, stream) == maud_success, "started while it waits");
+    CHECK(NoticeFor(context, stream, maud_notifyStreamResumed, maud_suspendNone),
+          "resumed once the PCM opens");
+    CHECK(WaitForBlocks(&blocks, 20), "and plays");
+    CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
+}
+
 static void TestOutputStream(maudContext* context)
 {
     Blocks blocks = {0};
@@ -685,6 +707,7 @@ int main(void)
         CHECK(maudDestroyStream(context, stream) == maud_success, "destroy the probe");
         TestOutputStream(context);
         TestServerEnded(context);
+        TestHeldStream(context);
         TestHostSuspended(context);
         TestXrun(context);
         TestSignals(context);

@@ -16,6 +16,12 @@ maudResult maudWasapiAttachStream(maudContext* context, maudStreamSlot* slot);
 // Joins the stream's thread and releases its client.
 void maudWasapiDetachStream(maudContext* context, maudStreamSlot* slot);
 
+// Whether an opening of the stream is under way.
+MAUD_NODISCARD bool maudWasapiOpeningUnderWay(maudContext* context, const maudStreamSlot* slot);
+
+// Ends the opening under way and releases what it had opened.
+void maudWasapiGiveUpOpening(maudContext* context, maudStreamSlot* slot);
+
 // Gives back the stream's buffers, once detached. Calls no COM object, so
 // any thread may run it.
 void maudWasapiReleaseStream(maudContext* context, maudStreamSlot* slot);
@@ -24,15 +30,17 @@ void maudWasapiReleaseStream(maudContext* context, maudStreamSlot* slot);
 // or stops the thread and the client.
 void maudWasapiSetStreamActive(maudContext* context, maudStreamSlot* slot, bool active);
 
-// Opens the client again on the stream's device and rate, running
-// again if it ran.
+// Begins to open the client again on the stream's device and rate, on a
+// thread of its own (opening.h); a later drain runs it again if it ran. An
+// object stream opens before this returns.
 void maudWasapiRetargetStream(maudContext* context, maudStreamSlot* slot);
 
 // Whether a running stream's thread ended on a failure, or it has no
-// client: what the next call opens again.
+// client, or a stream's opening ended: what the next call takes up.
 MAUD_NODISCARD bool maudWasapiStreamsToResume(maudContext* context);
 
-// Opens again every running stream whose thread ended on a failure.
+// Takes in the openings that ended, and begins one for every running
+// stream whose thread ended on a failure or that has no client.
 void maudWasapiResumeStreams(maudContext* context);
 
 #endif // MAUL_AUDIO_SRC_WASAPI_STREAM_H

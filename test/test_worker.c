@@ -4,7 +4,7 @@
 // The library's worker thread (whitebox): started, it runs its function
 // once and reports itself running; joined, it has finished and is not
 // running, and a second join does nothing. Built where a backend uses
-// it: WASAPI, PulseAudio and ALSA.
+// it: every native backend but PipeWire's, iOS's and the web's.
 
 #include "test_harness.h"
 #include "worker.h"

@@ -46,6 +46,12 @@ struct maudBackend
     // Offers the stream's format again after a move changed its rate, or,
     // with reopensOnMove, connects it again after any move. May be NULL.
     void (*retargetStream)(maudContext* context, maudStreamSlot* slot);
+    // Ends an opening the backend's drain began on a thread of its own
+    // (opening.h) and closes what it had opened, before the control thread
+    // changes the stream's device or format; the drain begins another when
+    // the stream still wants one. Nothing when none is under way. May be
+    // NULL: the backend opens on the control thread.
+    void (*giveUpOpening)(maudContext* context, maudStreamSlot* slot);
     // Whether the platform binds a stream to one device, so that every
     // move must reopen it; otherwise the platform moves it itself.
     bool reopensOnMove;
