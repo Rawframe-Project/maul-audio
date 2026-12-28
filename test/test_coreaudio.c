@@ -182,12 +182,19 @@ static bool WaitForBlocks(maudContext* context, const Blocks* blocks, uint32_t c
     return atomic_load(&blocks->count) >= count;
 }
 
-// The stream's rate: the best of five windows of a second, since a
-// loaded machine's stalls only lower a window's count.
-static double MeasureRate(const maudContext* context, maudStreamId stream)
+// At most 2% above the expected rate and 6% below.
+static bool Within(double rate, double expected)
+{
+    return rate > expected * 0.94 && rate < expected * 1.02;
+}
+
+// The stream's rate against the expected one: the best of up to five
+// windows of a second, since a loaded machine's stalls only lower a
+// window's count, up to the first at the expected rate.
+static double MeasureRate(const maudContext* context, maudStreamId stream, double expected)
 {
     double best = 0.0;
-    for (int window = 0; window < 5; ++window)
+    for (int window = 0; window < 5 && !Within(best, expected); ++window)
     {
         uint64_t first = 0;
         uint64_t last = 0;
@@ -202,10 +209,11 @@ static double MeasureRate(const maudContext* context, maudStreamId stream)
     return best;
 }
 
-// At most 2% above the expected rate and 6% below; printed when not.
-static bool Near(double rate, double expected)
+// Whether the stream runs at the expected rate; the rate printed when not.
+static bool RunsAt(const maudContext* context, maudStreamId stream, double expected)
 {
-    bool within = rate > expected * 0.94 && rate < expected * 1.02;
+    double rate = MeasureRate(context, stream, expected);
+    bool within = Within(rate, expected);
     if (!within)
     {
         fprintf(stderr, "measured %.0f frames/s, expected %.0f\n", rate, expected);
@@ -345,7 +353,7 @@ static void TestOutputStream(maudContext* context)
     CHECK(WaitForBlocks(context, &blocks, 20), "blocks arrive");
     CHECK(atomic_load(&blocks.wrongSize) == 0, "in whole periods");
     CHECK(atomic_load(&blocks.onControl) == 0, "on the IO thread");
-    CHECK(Near(MeasureRate(context, stream), nominal), "at its rate");
+    CHECK(RunsAt(context, stream, nominal), "at its rate");
     CHECK(StreamClockIsSound(context, stream, true, true, Pause),
           "its clock maps frames to host time");
     CHECK(maudStream_Stop(context, stream) == maud_success, "stop");
@@ -374,7 +382,7 @@ static void TestOutputStream(maudContext* context)
     stream = OpenStream(context, &def, &converted);
     CHECK(maudStream_Start(context, stream) == maud_success, "start converted");
     CHECK(WaitForBlocks(context, &converted, 10), "it runs");
-    CHECK(Near(MeasureRate(context, stream), other), "at its own rate");
+    CHECK(RunsAt(context, stream, other), "at its own rate");
     CHECK(Destroy(context, stream), "destroy");
     def = maudDefaultStreamDef();
     def.callback = CountBlocks;
@@ -448,7 +456,7 @@ static void TestDefaultMoves(maudContext* context)
               format.sampleRate == info.nativeSampleRate,
           "at the new device's rate");
     CHECK(WaitForBlocks(context, &blocks, atomic_load(&blocks.count) + 20), "it plays there");
-    CHECK(Near(MeasureRate(context, stream), (double)info.nativeSampleRate), "at that rate");
+    CHECK(RunsAt(context, stream, (double)info.nativeSampleRate), "at that rate");
     CHECK(MakeDefaultOutput(BLACKHOLE_UID), "BlackHole the default again");
     CHECK(WaitForMove(context, stream, blackhole, true), "and back");
     CHECK(WaitForBlocks(context, &blocks, atomic_load(&blocks.count) + 20), "it plays again");
@@ -696,7 +704,7 @@ static void TestCapture(maudContext* context)
     CHECK(WaitForBlocks(context, &heard, 40), "captured blocks arrive");
     CHECK(atomic_load(&heard.wrongSize) == 0, "in whole periods");
     CHECK(atomic_load(&heard.onControl) == 0, "on the IO thread");
-    CHECK(Near(MeasureRate(context, recorder), (double)info.nativeSampleRate), "at its rate");
+    CHECK(RunsAt(context, recorder, (double)info.nativeSampleRate), "at its rate");
     unsigned loudest = atomic_load(&heard.loudest);
     if (loudest < 200)
     {
@@ -957,8 +965,8 @@ static void TestExclusiveRivals(maudContext* context, maudStreamDef def, maudStr
     CHECK(Destroy(context, holder), "the holder goes");
     POLL_UNTIL(6000, "a rival to take the device", Drain(context),
                !Waits(context, rivals[0]) || !Waits(context, rivals[1]));
-    // Past the longest wait, the other has been tried again beside it.
-    STEP_FOR(5000, Drain(context));
+    // The other is tried again beside it, half a second after its last try.
+    STEP_FOR(1000, Drain(context));
     int taker = Waits(context, rivals[0]) ? 1 : 0;
     CHECK(!Waits(context, rivals[taker]) && Waits(context, rivals[1 - taker]),
           "one takes it, the other goes on waiting");
@@ -1061,12 +1069,13 @@ static void PlayTone(const maudStreamBlock* block, void* user)
     atomic_fetch_add(&tone->count, 1);
 }
 
-// Runs a duplex stream on BlackHole for 3.5 s and returns the level of
-// what it heard in the last second (the root mean square), or -1.
+// Runs a duplex stream on BlackHole and returns the level of what it heard
+// over a second (the root mean square), or -1: from half a second in, or,
+// voiced, from two, once the unit has learned the echo.
 static double HeardLevel(maudContext* context, maudVoiceProcessing voice,
                          maudStreamStatus* statusOut)
 {
-    Tone tone = {.from = 2 * 48000, .span = 48000};
+    Tone tone = {.from = voice != maud_voiceNone ? 2 * 48000 : 48000 / 2, .span = 48000};
     maudStreamDef def = maudDefaultStreamDef();
     def.direction = maud_directionDuplex;
     def.device = FindByKey(context, maud_directionOutput, BLACKHOLE_UID);
@@ -1078,8 +1087,10 @@ static double HeardLevel(maudContext* context, maudVoiceProcessing voice,
     maudStreamId stream = {0, 0};
     CHECK(maudCreateStream(context, &def, &stream) == maud_success, "create a duplex");
     CHECK(maudStream_Start(context, stream) == maud_success, "start it");
-    // hygiene: lets the duplex run 3.5 s before its status is read
-    Pause(3500);
+    // Not drained: the voice unit's own device would come into the list,
+    // where the next check would take it for a second microphone.
+    unsigned enough = (unsigned)((tone.from + tone.span) / def.periodFrames) + 1;
+    POLL_UNTIL(10000, "the duplex to hear its second", (void)0, atomic_load(&tone.count) >= enough);
     CHECK(maudStream_GetStatus(context, stream, statusOut) == maud_success, "its status");
     CHECK(Destroy(context, stream), "destroy it");
     CHECK(tone.wild == 0, "every input sample is a sample");
@@ -1249,9 +1260,11 @@ static void PlaceTone(const maudStreamBlock* block, void* user)
     atomic_fetch_add(&placed->blocks, 1);
 }
 
-// What BlackHole's input hears on each side, past the first second.
+// What BlackHole's input hears on each side, from a frame on.
 typedef struct Sides
 {
+    // Blocks heard whole.
+    atomic_uint blocks;
     uint64_t frames;
     uint64_t from;
     double left;
@@ -1271,11 +1284,12 @@ static void HearSides(const maudStreamBlock* block, void* user)
             sides->right += right * right;
         }
     }
+    atomic_fetch_add(&sides->blocks, 1);
 }
 
 // Plays the object x metres to the right (to the left when negative)
-// through the spatial mixer into BlackHole for 2.5 s and returns how
-// much more the right side heard than the left, or -1.
+// through the spatial mixer into BlackHole and returns how much more the
+// right side heard than the left over half a second, or -1.
 static double RightOverLeft(maudContext* context, float x)
 {
     Placed placed = {.x = x};
@@ -1287,19 +1301,20 @@ static double RightOverLeft(maudContext* context, float x)
     def.user = &placed;
     maudStreamId player = {0, 0};
     CHECK(maudCreateStream(context, &def, &player) == maud_success, "an object stream");
-    Sides sides = {.from = 48000};
+    Sides sides = {.from = 48000 / 2};
     maudStreamDef heard = maudDefaultStreamDef();
     heard.direction = maud_directionInput;
     heard.device = FindByKey(context, maud_directionInput, BLACKHOLE_UID);
     heard.callback = HearSides;
     heard.user = &sides;
+    heard.periodFrames = 256;
     maudStreamId recorder = {0, 0};
     CHECK(maudCreateStream(context, &heard, &recorder) == maud_success, "a capture");
     CHECK(maudStream_Start(context, recorder) == maud_success &&
               maudStream_Start(context, player) == maud_success,
           "both run");
-    // hygiene: lets the objects play 2.5 s for the capture to hear them
-    Pause(2500);
+    POLL_UNTIL(10000, "the capture to hear the object", Drain(context),
+               atomic_load(&sides.blocks) >= 48000 / 256);
     CHECK(Destroy(context, recorder) && Destroy(context, player), "destroy both");
     CHECK(atomic_load(&placed.blocks) > 100 && atomic_load(&placed.offered) == 2,
           "the callback ran, offered every object");
