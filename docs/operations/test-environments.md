@@ -40,6 +40,8 @@ Windows' hosted runners have no audio endpoint, so the WASAPI suites cannot run 
 - Wine 11 or later is needed for loopback capture; older Wine has no WASAPI loopback.
 - Give Wine a prefix of its own (`WINEPREFIX`) and hold one `wineserver -p` for the whole run: otherwise a wineserver exiting after one test races the next test's start, which shows as `recvmsg: Connection reset by peer`. Stop it when the run ends.
 - `MAUD_WASAPI_STA=1` runs `test_wasapi` again with the host's thread in a single-threaded apartment.
+- `MAUD_WASAPI_LOOPBACK=1` adds the loopback checks. They compare what the endpoint plays with the suite's own tone, so nothing else may play meanwhile. The loopback's clock may lie 10 ms off the output's on Windows, and 30 under Wine, where it lies 14 to 19 ms off.
+- The suite's tones play at a hundredth of full scale, since on Windows they come out of the speakers. `MAUD_WASAPI_TONE=0.5` sets another level, up to 1.
 
 Wine does not enforce COM apartments, so a COM call on the wrong thread passes under Wine; step 6 of the checklist covers it on Windows.
 
