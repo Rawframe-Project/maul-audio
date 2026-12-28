@@ -7,14 +7,24 @@ may change the API, the ABI and every file format.
 
 ## [0.12.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.11.0...v0.12.0) (2026-12-28)
 
+0.12.0 changes what `maudCreateStream` does with a device that does not take the stream now, because another program holds it or the audio service does not answer: it makes the stream, and the library waits for the device. A program that acts on `maud_errorPlatform` there has to change, one that plays shared when exclusive use fails above all: it would now wait in silence. The library's own tries at a device also no longer hold up the thread that drains the notifications, on most platforms.
 
-### ⚠ BREAKING CHANGES
+No real Windows device held by another program has been tried: Wine, where the tests run, gives no exclusive use. How long a device takes to refuse a stream is not measured on Windows, macOS or Android. The device checklist has not been run for this release; the steps still open are on [#161](https://github.com/Rawframe-Project/maul-audio/issues/161).
 
-* **stream:** `maudCreateStream` no longer returns `maud_errorPlatform` when the platform does not open the stream on its device now: another program holds it, the audio service does not answer, or, on Windows and on Android without the Java handles, the microphone is not allowed. It makes the stream, suspended with `maud_suspendPlatform`. A program that acted on that error, by taking another device, by playing shared instead of exclusively or by telling its user, now reads `maudStream_GetStatus` after creating the stream and, if it does not want to wait, destroys it. And a stream that is opened again (moved, lost, or started on PulseAudio after its connection was lost) plays from a later drain than the one that began it, so a program must go on draining the notifications, once a frame, or the stream stays silent.
+Rebuild against it: a def made with 0.11.0's headers carries 0.11.0's version, which the library refuses.
 
-### Added
+### Changed
 
-* **stream:** keep a stream its device refuses for now ([#477](https://github.com/Rawframe-Project/maul-audio/issues/477)) ([c36ede7](https://github.com/Rawframe-Project/maul-audio/commit/c36ede711f7f7f9ad8081eb9eb904b101e83ff04))
+- **Breaking:** `maudCreateStream` no longer returns `maud_errorPlatform` when the platform does not open the stream on its device now. It makes the stream, suspended with `maud_suspendPlatform`, and posts `maud_notifyStreamSuspended`. Once started, the stream is tried again, after 250 ms at first and up to 4 s later on, and `maud_notifyStreamResumed` says when the device has taken it. A stream made with no device present, and one that moved to a device that refused it, already waited so. What a device can never run still fails with `maud_errorUnsupported` ([#477](https://github.com/Rawframe-Project/maul-audio/pull/477)).
+  - Who has to act: a program that took the error as its sign to use another device, to play shared instead of exclusively, or to tell its user that there is no microphone. It now reads `maudStream_GetStatus` right after creating the stream and, if `suspension` is `maud_suspendPlatform` and it does not want to wait, destroys the stream and makes the other one. [The guide](https://github.com/Rawframe-Project/maul-audio/blob/v0.12.0/docs/user/devices-and-streams.md#a-device-another-program-holds) shows it.
+  - On Windows, and on Android without the Java handles, a microphone the user has not allowed gives the same `maud_suspendPlatform`, so a program cannot tell it from a device in use ([#479](https://github.com/Rawframe-Project/maul-audio/issues/479)).
+  - The offline backend does the same for a device it is told to refuse.
+- **Breaking, a stream's timing:** a stream that has to be opened again starts to play from a later drain than the one that began it. That is a stream that moved to another device, one that was lost, and on PulseAudio one started after its connection was lost. Who hears it: a program that drains once a frame may hear such a stream start up to a frame later. One that does not go on calling `maudContext_NextNotification` leaves the stream silent ([#477](https://github.com/Rawframe-Project/maul-audio/pull/477)).
+- A private backend whose `attachStream` returns `maud_errorPlatform` now has to try the stream again itself, as [its page](https://github.com/Rawframe-Project/maul-audio/blob/v0.12.0/docs/user/private-backends.md) says ([#477](https://github.com/Rawframe-Project/maul-audio/pull/477)).
+
+### Fixed
+
+- `maudContext_NextNotification` waited while the library tried a device again: with a PulseAudio server that did not answer, 2 s at each try. The tries now run on a thread of the library's on PulseAudio, ALSA, WASAPI, Core Audio and AAudio, and PipeWire never waited. The call can still wait on iOS, and on Windows and macOS for object streams and on macOS for duplex streams with voice processing ([#477](https://github.com/Rawframe-Project/maul-audio/pull/477)).
 
 ## [0.11.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.10.0...v0.11.0) (2026-12-27)
 
