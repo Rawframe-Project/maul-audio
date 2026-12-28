@@ -972,9 +972,9 @@ static void TestObjects(maudContext* context)
     CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
 }
 
-// A shared stream on an endpoint an exclusive one holds: refused, or,
-// asked to be held, made; it waits for the platform, and plays once the
-// holder, which this destroys, lets the endpoint go.
+// A shared stream made on an endpoint an exclusive one holds waits for the
+// platform, and plays once the holder, which this destroys, lets the
+// endpoint go.
 static void TestHeldStream(maudContext* context, maudDeviceId device, maudStreamId holder)
 {
     Blocks blocks = {.periodFrames = 256};
@@ -984,23 +984,21 @@ static void TestHeldStream(maudContext* context, maudDeviceId device, maudStream
     def.callback = CountBlocks;
     def.user = &blocks;
     maudStreamId stream = {0, 0};
-    CHECK(maudCreateStream(context, &def, &stream) == maud_errorPlatform, "refused while held");
-    def.holdOnRefusal = true;
     maudStreamStatus status = {0};
     CHECK(maudCreateStream(context, &def, &stream) == maud_success &&
               maudStream_Start(context, stream) == maud_success &&
               maudStream_GetStatus(context, stream, &status) == maud_success &&
               status.suspension == maud_suspendPlatform,
-          "made all the same, it waits for the platform");
+          "made, it waits for the platform");
     CHECK(maudDestroyStream(context, holder) == maud_success, "the holder lets go");
     CHECK(WaitForBlocks(context, &blocks, 20), "the held stream plays");
     CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
 }
 
 // Wine refuses exclusive use of every endpoint (its PulseAudio driver as
-// unsupported, its ALSA one failing to open the device); Windows may give it, in
-// which case the stream says so and plays, or refuse it as the device or
-// the user's policy says. It never falls back to shared.
+// unsupported, its ALSA one failing to open the device, for which the stream
+// waits); Windows may give it, in which case the stream says so and plays,
+// or refuse it as the device or the user's policy says. It never falls back to shared.
 static void TestExclusive(maudContext* context)
 {
     Blocks blocks = {0};
@@ -1014,24 +1012,23 @@ static void TestExclusive(maudContext* context)
     def.user = &blocks;
     maudResult result = maudCreateStream(context, &def, &stream);
     printf("exclusive output: %s\n", maudGetResultName(result));
-    if (UnderWine())
+    CHECK(result == maud_success || result == maud_errorUnsupported,
+          "exclusive use is given, waited for or refused");
+    maudStreamStatus status = {0};
+    if (result != maud_success || maudStream_GetStatus(context, stream, &status) != maud_success)
     {
-        CHECK(result == maud_errorUnsupported || result == maud_errorPlatform,
-              "Wine refuses exclusive use");
         return;
     }
-    CHECK(result == maud_success || result == maud_errorUnsupported || result == maud_errorPlatform,
-          "exclusive use is given or refused");
-    if (result == maud_success)
+    if (status.suspension == maud_suspendPlatform)
     {
-        maudStreamStatus status = {0};
-        CHECK(maudStream_GetStatus(context, stream, &status) == maud_success && status.exclusive,
-              "and the stream says so");
-        CHECK(maudStream_Start(context, stream) == maud_success &&
-                  WaitForBlocks(context, &blocks, 20),
-              "it plays");
-        TestHeldStream(context, def.device, stream);
+        printf("exclusive output: waits for the endpoint\n");
+        CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
+        return;
     }
+    CHECK(!UnderWine() && status.exclusive, "given, never by Wine, the stream says so");
+    CHECK(maudStream_Start(context, stream) == maud_success && WaitForBlocks(context, &blocks, 20),
+          "it plays");
+    TestHeldStream(context, def.device, stream);
 }
 
 int main(void)

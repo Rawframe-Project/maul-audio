@@ -135,7 +135,7 @@ speaker_panner: allocator overlap ramp ramp_mix spherical_harmonics
 spectrum: allocator flush portable_math real_fft
 spherical_harmonics: exact_scale
 staged: partitioned
-stream: backend clock context context_core duplex follow period stream_open thread
+stream: backend clock context context_core duplex follow notify period stream_open thread
 sample_convert:
 stream_open: backend clock context context_core follow period voice
 thread:

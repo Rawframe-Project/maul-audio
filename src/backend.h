@@ -30,7 +30,10 @@ struct maudBackend
     maudResult (*openStream)(const maudContext* context, const maudStreamDef* def,
                              const maudDeviceInfo* device, maudStreamFormat* formatOut);
     // Connects a stream's platform side once its slot's core is set up.
-    // May be NULL.
+    // maud_errorPlatform for a refusal that may pass: the stream is kept
+    // without its platform side, suspended with maud_suspendPlatform, and
+    // the backend's pump tries it again (maudWantsReopen, maudReportReopen).
+    // Any other failure refuses the stream. May be NULL.
     maudResult (*attachStream)(maudContext* context, maudStreamSlot* slot);
     // Stops what attachStream set up: afterwards no platform thread
     // touches the core. It gives nothing back to the context's allocator,

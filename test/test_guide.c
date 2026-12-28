@@ -148,8 +148,8 @@ static void GuideNotifications(void)
     CHECK(maudDestroyContext(context) == maud_success, "destroy");
 }
 
-// A device another program holds, offline a device made to refuse: the
-// stream is made and waits.
+// A device another program holds, offline one made to refuse: the stream
+// is made and waits.
 static void GuideHeldDevice(void)
 {
     maudContext* context = OfflineContext();
@@ -162,15 +162,17 @@ static void GuideHeldDevice(void)
     def.mode = maud_modePull;
     def.callback = Play;
     maudStreamId stream = {0, 0};
+    CHECK(maudCreateStream(context, &def, &stream) == maud_success, "a stream made there");
     // clang-format off
-    def.holdOnRefusal = true;
-    maudResult result = maudCreateStream(context, &def, &stream);
+    maudStreamStatus status;
+    if (maudStream_GetStatus(context, stream, &status) == maud_success &&
+        status.suspension == maud_suspendPlatform)
+    {
+        // The device does not take the stream now: wait, or destroy it and
+        // choose another device.
+    }
     // clang-format on
-    maudStreamStatus status = {0};
-    CHECK(result == maud_success &&
-              maudStream_GetStatus(context, stream, &status) == maud_success &&
-              status.suspension == maud_suspendPlatform,
-          "the hold snippet makes a stream that waits");
+    CHECK(status.suspension == maud_suspendPlatform, "the snippet sees that it waits");
     CHECK(maudDestroyContext(context) == maud_success, "destroy");
 }
 

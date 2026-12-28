@@ -1310,10 +1310,9 @@ static void TestRebuildPacing(maudContext* context)
     StopRefuser(&refuser);
 }
 
-// A stream made while the server refuses its connection: nothing is made
-// without the hold; with it, it waits for the platform and plays once the
-// server takes it. Destroyed while an opening waits for a frozen server,
-// it does not wait with it.
+// A stream made while the server refuses its connection waits for the
+// platform and plays once the server takes it. Destroyed while an opening waits for a frozen
+// server, it does not wait with it.
 static void TestHeldStream(maudContext* context)
 {
     Refuser refuser;
@@ -1331,15 +1330,12 @@ static void TestHeldStream(maudContext* context)
     def.callback = CountBlocks;
     def.user = &blocks;
     blocks.periodFrames = 256;
-    maudStreamId stream = {7, 7};
-    CHECK(maudCreateStream(context, &def, &stream) == maud_errorPlatform && stream.index1 == 0,
-          "refused without the hold");
-    def.holdOnRefusal = true;
+    maudStreamId stream = {0, 0};
     maudStreamStatus status = {0};
     CHECK(maudCreateStream(context, &def, &stream) == maud_success &&
               maudStream_GetStatus(context, stream, &status) == maud_success &&
               status.suspension == maud_suspendPlatform,
-          "held with it");
+          "made, it waits");
     unsetenv("PULSE_SERVER");
     CHECK(maudStream_Start(context, stream) == maud_success, "started while it waits");
     maudNotification record;

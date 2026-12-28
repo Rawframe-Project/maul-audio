@@ -12,6 +12,7 @@
 #include "context.h"
 #include "duplex.h"
 #include "follow.h"
+#include "notify.h"
 #include "period.h"
 #include "stream_open.h"
 #include "thread.h"
@@ -83,6 +84,29 @@ MAUD_NODISCARD static bool DefValid(const maudStreamDef* def)
     return def->sampleRate >= MIN_RATE && def->sampleRate <= MAX_RATE;
 }
 
+// What keeps a stream from running; a duplex stream waits for either half.
+MAUD_NODISCARD static maudSuspendReason SuspensionOf(const maudStreamSlot* slot)
+{
+    maudSuspendReason reason = slot->core.binding.suspension;
+    return slot->duplex != nullptr && reason == maud_suspendNone
+               ? slot->duplex->input->core.binding.suspension
+               : reason;
+}
+
+// Reports a new stream its device refused: the host cannot foresee it, as
+// it can a direction without devices.
+static void ReportHeld(maudContext* context, maudStreamId stream)
+{
+    if (SuspensionOf(maudFindStream(context, stream)) == maud_suspendPlatform)
+    {
+        maudPostNotification(context, &(maudNotification){
+                                          .kind = maud_notifyStreamSuspended,
+                                          .reason = maud_suspendPlatform,
+                                          .stream = stream,
+                                      });
+    }
+}
+
 maudResult maudCreateStream(maudContext* context, const maudStreamDef* def, maudStreamId* streamOut)
 {
     if (streamOut != nullptr)
@@ -121,6 +145,10 @@ maudResult maudCreateStream(maudContext* context, const maudStreamDef* def, maud
         {
             maudCountMisuse(context);
         }
+        if (result == maud_success)
+        {
+            ReportHeld(context, *streamOut);
+        }
         return result;
     }
     maudStreamSlot* slot = nullptr;
@@ -134,6 +162,7 @@ maudResult maudCreateStream(maudContext* context, const maudStreamDef* def, maud
         return result;
     }
     *streamOut = maudStreamIdOf(context, slot);
+    ReportHeld(context, *streamOut);
     return maud_success;
 }
 
@@ -231,9 +260,7 @@ maudResult maudStream_GetStatus(const maudContext* context, maudStreamId stream,
     const maudStreamCore* captured = duplex != nullptr ? &duplex->input->core : &slot->core;
     *statusOut = (maudStreamStatus){
         .started = binding->started,
-        .suspension = duplex != nullptr && binding->suspension == maud_suspendNone
-                          ? duplex->input->core.binding.suspension
-                          : binding->suspension,
+        .suspension = SuspensionOf(slot),
         .device = binding->current,
         .drift =
             duplex == nullptr || SharesClock(context, duplex) ? maud_driftNone : maud_driftSlip,

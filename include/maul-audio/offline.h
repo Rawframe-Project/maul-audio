@@ -96,9 +96,9 @@ extern "C"
     /// program holds or an audio service restarting, `maud_errorUnsupported`
     /// as for a device that refuses the stream's format. While it is set,
     /// creating a stream on the device, or on a default that is the device,
-    /// returns the refusal and makes nothing, or, for `maud_errorPlatform`
-    /// and a def that holds such a stream (maudStreamDef.holdOnRefusal),
-    /// makes it suspended with maud_suspendPlatform. A stream already on it, or
+    /// makes it suspended with maud_suspendPlatform for `maud_errorPlatform`,
+    /// and for `maud_errorUnsupported` returns that and makes nothing. A
+    /// stream already on it, or
     /// one that moves onto it as a default moves, is suspended with
     /// maud_suspendPlatform; it resumes when the refusal is cleared or it
     /// moves to another device. Where a native backend tries such a stream

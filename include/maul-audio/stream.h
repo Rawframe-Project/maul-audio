@@ -178,9 +178,9 @@ extern "C"
         // never falling back to shared: it needs a device (not the null
         // id), and is refused with maud_errorUnsupported where the
         // backend or device cannot give it (PipeWire, PulseAudio, the web,
-        // the offline backend, ALSA's default PCM, duplex streams) and
-        // with maud_errorPlatform while another application holds the
-        // device. An exclusive stream plays the device's own rate:
+        // the offline backend, ALSA's default PCM, duplex streams). While
+        // another application holds the device, the stream waits for it
+        // with maud_suspendPlatform. An exclusive stream plays the device's own rate:
         // maud_ratePlatformConverted is refused.
         maudShareMode share;
         // The role whose default a stream on the null device follows.
@@ -197,15 +197,6 @@ extern "C"
         // PulseAudio and the web have no way, and WASAPI's process
         // loopback is not yet offered. Other streams take false.
         bool loopbackExcludesSelf;
-        // Whether a stream its device refuses with maud_errorPlatform as it
-        // is created (another program holds the device, the audio service
-        // does not answer) is made all the same: suspended with
-        // maud_suspendPlatform, in the format the backend settled from what
-        // the device lists. Once started, it is opened by the drain's
-        // tries as a stream that moved to such a device is. A device that
-        // cannot run the stream at all (maud_errorUnsupported) refuses it
-        // either way. False, the default, makes nothing on any refusal.
-        bool holdOnRefusal;
         // An output stream's positioned objects, up to
         // MAUD_MAX_STREAM_OBJECTS: an object stream (maul-audio/objects.h),
         // whose layout is its bed's. Shared only; refused with
@@ -263,7 +254,7 @@ extern "C"
         // holds the device, the device refused its format, or the audio
         // service is restarting. The library tries again after a wait that
         // grows to a few seconds, and resumes it once it opens. A stream
-        // may be created so (maudStreamDef.holdOnRefusal).
+        // whose device refuses it so as it is created starts here.
         maud_suspendPlatform = 6,
     };
 
@@ -333,7 +324,13 @@ extern "C"
     /// Safe from any thread.
     MAUD_API maudStreamDef maudDefaultStreamDef(void);
 
-    /// Creates a stream, stopped, and allocates everything it will use.
+    /// Creates a stream, stopped, and allocates everything it will use. A
+    /// device that does not take it now (another program holds it, the audio
+    /// service does not answer) does not refuse it: the stream is made,
+    /// suspended with maud_suspendPlatform, which its status says and
+    /// maud_notifyStreamSuspended reports. Its format is the one the backend
+    /// settled from what the device lists. Once started it is tried again
+    /// from the drain, and resumes when the device takes it.
     ///
     /// @param context      The context.
     /// @param def          The def, from maudDefaultStreamDef, with a
@@ -347,10 +344,7 @@ extern "C"
     ///         Core Audio, iOS and AAudio have no loopback, and no platform
     ///         an exclusive one);
     ///         `maud_errorCapacity` past the stream or period limit or when the
-    ///         allocator fails; `maud_errorPlatform` when the platform failed to
-    ///         open it on its device, unless the def holds such a stream
-    ///         (holdOnRefusal), whose status then says maud_suspendPlatform;
-    ///         `maud_errorBusy` on a thread rendering one of
+    ///         allocator fails; `maud_errorBusy` on a thread rendering one of
     ///         the context's streams or running its allocator.
     /// @par Thread safety
     /// Safe from any thread; the context is used by one thread at a time.

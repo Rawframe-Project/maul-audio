@@ -1022,7 +1022,7 @@ static void TestRebuildFails(maudContext* context)
     CHECK(maudDestroyStream(context, stream) == maud_success, "destroy");
 }
 
-// A stream made while the daemon does not answer: held, it waits for the
+// A stream made while the daemon does not answer waits for the
 // platform and plays once the daemon answers.
 static void TestHeldStream(maudContext* context)
 {
@@ -1035,7 +1035,6 @@ static void TestHeldStream(maudContext* context)
     def.periodFrames = 256;
     def.callback = CountBlocks;
     def.user = &blocks;
-    def.holdOnRefusal = true;
     CHECK(SignalDaemon("STOP"), "the daemon stops answering");
     maudStreamId stream = {0, 0};
     maudResult made = maudCreateStream(context, &def, &stream);
@@ -1044,7 +1043,7 @@ static void TestHeldStream(maudContext* context)
     maudStreamStatus status = {0};
     CHECK(made == maud_success && maudStream_GetStatus(context, stream, &status) == maud_success &&
               status.suspension == maud_suspendPlatform,
-          "held, it waits for the platform");
+          "made, it waits for the platform");
     CHECK(maudStream_Start(context, stream) == maud_success, "started while it waits");
     bool resumed = false;
     POLL_UNTIL(NOTICE_MS, "the held stream's resumption",

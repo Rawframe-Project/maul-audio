@@ -36,8 +36,8 @@ A try does not run in the drain either. A sound server that does not answer is w
 
 | Backend | A new try |
 |---|---|
-| PulseAudio, ALSA, AAudio | On a thread of its own |
-| WASAPI, Core Audio | On a thread of its own; in the drain for an object stream, whose storage comes from the context midway, and on Core Audio for a duplex stream with voice processing, whose unit both halves share |
+| PulseAudio, ALSA, AAudio | On a thread of its own; on AAudio also as the microphone is granted |
+| WASAPI, Core Audio | On a thread of its own; in the drain for an object stream, whose storage comes from the context midway, and on Core Audio for a duplex stream with voice processing, whose unit both halves share. An exclusive Core Audio stream takes its device in the drain before the opening begins |
 | PipeWire | In the drain, without waiting: the stream connects, and later drains look whether the graph took it |
 | iOS | In the drain: a unit opens under the context's one audio session |
 

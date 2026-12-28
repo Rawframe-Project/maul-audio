@@ -368,12 +368,7 @@ static void TestCapture(maudContext* context)
     def.user = &blocks;
     maudStreamId stream = {0, 0};
     maudResult result = maudCreateStream(context, &def, &stream);
-    printf("capture: %s\n", maudGetResultName(result));
-    CHECK(result == maud_success || result == maud_errorPlatform, "an input, or a refusal");
-    if (result != maud_success)
-    {
-        return;
-    }
+    CHECK(result == maud_success, "an input");
     CHECK(maudStream_Start(context, stream) == maud_success, "start");
     bool captured = WaitForBlocks(context, &blocks, 20);
     printf("capture: %s\n", captured ? "runs" : "silent");

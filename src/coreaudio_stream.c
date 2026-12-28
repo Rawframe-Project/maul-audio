@@ -447,16 +447,6 @@ static maudResult MakeUnit(maudCoreAudioStream* entry)
         .componentSubType = kAudioUnitSubType_HALOutput,
         .componentManufacturer = kAudioUnitManufacturer_Apple,
     };
-    // An exclusive stream holds its device before it does any IO on it.
-    if (entry->core->def.share == maud_shareExclusive && object != kAudioObjectUnknown)
-    {
-        maudResult taken = maudCoreAudioTakeDevice(object);
-        if (taken != maud_success)
-        {
-            return taken;
-        }
-        entry->hogged = object;
-    }
     AudioComponent component = AudioComponentFindNext(nullptr, &description);
     if (object == kAudioObjectUnknown || component == nullptr ||
         AudioComponentInstanceNew(component, &entry->unit) != noErr)
@@ -657,7 +647,8 @@ MAUD_NODISCARD static bool OpensApart(const maudStreamCore* core)
     return !Voiced(core) && core->def.objectCount == 0;
 }
 
-// Sets the entry up for a new unit.
+// Sets the entry up for a new unit; on a failure the entry keeps what it
+// has.
 static maudResult Prepare(maudContext* context, maudStreamSlot* slot)
 {
     const maudCoreAudio* coreaudio = context->native;
@@ -675,6 +666,17 @@ static maudResult Prepare(maudContext* context, maudStreamSlot* slot)
         return maud_success;
     }
     entry->object = ObjectOf(context, &slot->core);
+    // An exclusive stream holds its device before it does any IO on it, and
+    // takes it here, one stream after another (coreaudio_hog.h).
+    if (slot->core.def.share == maud_shareExclusive && entry->object != kAudioObjectUnknown)
+    {
+        maudResult taken = maudCoreAudioTakeDevice(entry->object);
+        if (taken != maud_success)
+        {
+            return taken;
+        }
+        entry->hogged = entry->object;
+    }
     return slot->core.def.direction != maud_directionInput || AllocateCaptured(context, entry)
                ? maud_success
                : maud_errorCapacity;
@@ -810,7 +812,11 @@ void maudCoreAudioRetargetStream(maudContext* context, maudStreamSlot* slot)
         return;
     }
     maudCoreAudioStream* entry = EntryOf(context, slot);
-    if (Prepare(context, slot) == maud_success && slot->core.binding.current.index1 != 0)
+    if (Prepare(context, slot) != maud_success)
+    {
+        Disconnect(context, entry);
+    }
+    else if (slot->core.binding.current.index1 != 0)
     {
         maudBeginOpening(&entry->opening, Connect, entry);
     }

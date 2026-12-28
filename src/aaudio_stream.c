@@ -415,11 +415,20 @@ void maudAaudioResumeStreams(maudContext* context)
         }
         if (slot->core.binding.awaitingPermission)
         {
-            // Granted, the stream opens as it resumes, if it runs.
-            if (!Unpermitted(context, slot))
+            // Granted, a stream that runs from now on opens here, before it
+            // resumes, so that resuming finds the opening under way and does
+            // not wait for the microphone. Held by the host or the platform,
+            // it opens as that ends.
+            if (Unpermitted(context, slot))
             {
-                maudAwaitPermission(context, slot, false);
+                continue;
             }
+            if (slot->core.binding.started && !context->hostSuspended && !context->held)
+            {
+                Prepare(context, entry);
+                maudBeginOpening(&entry->opening, Reconnect, entry);
+            }
+            maudAwaitPermission(context, slot, false);
             continue;
         }
         bool lost = entry->stream != nullptr &&
