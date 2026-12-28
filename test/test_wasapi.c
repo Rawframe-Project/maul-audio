@@ -161,12 +161,21 @@ typedef struct Blocks
     uint32_t periodFrames;
     // The block at which the callback stalls for 300 ms, or 0.
     uint32_t stallAt;
-    // Whether an output plays a 1 kHz tone at 0.5, and the loudest input
-    // sample so far, in thousandths.
-    bool tone;
+    // The level of the 1 kHz tone an output plays, or 0 for silence, and
+    // the loudest input sample so far, in millionths.
+    float tone;
     float phase;
     _Atomic(uint32_t) peak;
 } Blocks;
+
+// The level the suite's tones play at, on what may be someone's speakers:
+// a hundredth of full scale, or what MAUD_WASAPI_TONE says, up to 1.
+static float ToneLevel(void)
+{
+    const char* asked = getenv("MAUD_WASAPI_TONE");
+    float level = asked != nullptr ? strtof(asked, nullptr) : 0.0f;
+    return level > 0.0f && level <= 1.0f ? level : 0.01f;
+}
 
 // Whether the calling thread's description is maud-wasapi, through
 // GetThreadDescription, which mingw's headers do not declare.
@@ -205,17 +214,17 @@ static void CountBlocks(const maudStreamBlock* block, void* user)
         uint32_t peak = atomic_load(&blocks->peak);
         for (uint32_t i = 0; i < block->frameCount * channels; ++i)
         {
-            float level = fabsf(block->input[i]) * 1000.0f;
+            float level = fabsf(block->input[i]) * 1e6f;
             peak = level > (float)peak ? (uint32_t)level : peak;
         }
         atomic_store(&blocks->peak, peak);
     }
-    if (blocks->tone && block->output != nullptr)
+    if (blocks->tone > 0.0f && block->output != nullptr)
     {
         uint32_t channels = maudGetLayoutChannelCount(block->layout);
         for (uint32_t i = 0; i < block->frameCount; ++i)
         {
-            float sample = 0.5f * sinf(blocks->phase);
+            float sample = blocks->tone * sinf(blocks->phase);
             blocks->phase =
                 fmodf(blocks->phase + 6.2831853f * 1000.0f / block->sampleRate, 6.2831853f);
             for (uint32_t c = 0; c < channels; ++c)
@@ -555,7 +564,7 @@ static void TestLoopback(maudContext* context)
     {
         return;
     }
-    Blocks played = {.tone = true};
+    Blocks played = {.tone = ToneLevel()};
     maudStreamDef def = maudDefaultStreamDef();
     maudStreamId tone = OpenStream(context, &def, &played);
     Blocks heard = {0};
@@ -565,7 +574,6 @@ static void TestLoopback(maudContext* context)
     CHECK(maudStream_Start(context, tone) == maud_success &&
               maudStream_Start(context, loop) == maud_success,
           "a tone and a loopback on the default endpoint");
-    // The tone plays at 0.5, 500 thousandths.
     float gain = 1.0f;
     bool muted = false;
     if (!UnderWine() && !EndpointGain(&gain, &muted))
@@ -574,9 +582,9 @@ static void TestLoopback(maudContext* context)
         gain = 1.0f;
         muted = false;
     }
-    unsigned expected = (unsigned)(500.0f * gain + 0.5f);
+    unsigned expected = (unsigned)(played.tone * 1e6f * gain + 0.5f);
     unsigned low = expected * 8 / 10;
-    unsigned high = expected * 12 / 10 + 10;
+    unsigned high = expected * 12 / 10 + 100;
     POLL_UNTIL(3000, "the loopback to hear the tone", (void)0,
                muted || atomic_load(&heard.peak) >= low);
     printf("loopback: peak %u for the tone, expected %u at the endpoint's gain %.3f%s\n",
@@ -595,7 +603,7 @@ static void TestLoopback(maudContext* context)
     Pause(1000);
     uint32_t during = atomic_load(&heard.count) - before;
     printf("loopback in silence: %u blocks in 1 s, peak %u\n", during, atomic_load(&heard.peak));
-    CHECK(during >= 50 && atomic_load(&heard.peak) < 10,
+    CHECK(during >= 50 && atomic_load(&heard.peak) < expected / 10 + 100,
           "silent periods while the endpoint delivers them");
     CHECK(maudDestroyStream(context, loop) == maud_success, "destroy it");
     def = maudDefaultStreamDef();
@@ -610,7 +618,8 @@ static void TestLoopback(maudContext* context)
 // endpoint's output streams do (stream.h). Windows hands a loopback the
 // mix about 10 ms before the endpoint plays it, so there its latency is
 // negative. A muted endpoint gives the loopback no tone to place, and is
-// not checked.
+// not checked. Under Wine, whose two clocks lie 14 to 19 ms apart, the
+// distance is only printed.
 static void TestLoopbackClock(maudContext* context)
 {
     const char* loopSwitch = getenv("MAUD_WASAPI_LOOPBACK");
@@ -629,6 +638,7 @@ static void TestLoopbackClock(maudContext* context)
     maudStreamFormat format = {0};
     CHECK(maudStream_GetFormat(context, tone, &format) == maud_success, "its format");
     onset.toneFrom = format.sampleRate / 2;
+    onset.level = ToneLevel();
     def = maudDefaultStreamDef();
     def.direction = maud_directionLoopback;
     def.callback = LoopbackOnsetHear;
@@ -639,7 +649,7 @@ static void TestLoopbackClock(maudContext* context)
     int64_t offset = 0;
     CHECK(LoopbackClockOffset(context, tone, loop, &onset, Pause, &heard, &offset),
           "both clocks run");
-    CHECK(!heard || (offset > -10000000 && offset < 10000000),
+    CHECK(!heard || UnderWine() || (offset > -10000000 && offset < 10000000),
           "the loopback's clock places the tone's start within 10 ms of the output's");
 }
 
@@ -900,6 +910,7 @@ typedef struct Placed
 {
     atomic_uint count;
     atomic_uint mostOffered;
+    float level;
 } Placed;
 
 // Plays a tone in the bed and in an active object to the right.
@@ -911,7 +922,7 @@ static void PlaceObject(const maudStreamBlock* block, void* user)
     object->position.x = 2.0f;
     for (uint32_t i = 0; i < block->frameCount; ++i)
     {
-        float value = (i & 32u) != 0 ? 0.1f : -0.1f;
+        float value = (i & 32u) != 0 ? placed->level : -placed->level;
         object->samples[i] = value;
         block->output[2 * i] = value;
         block->output[2 * i + 1] = value;
@@ -936,7 +947,7 @@ static void TestObjects(maudContext* context)
                   maud_success &&
               maudDevice_GetInfo(context, output, &info) == maud_success,
           "the default output");
-    Placed placed = {0};
+    Placed placed = {.level = ToneLevel()};
     maudStreamDef def = maudDefaultStreamDef();
     def.objectCount = 2;
     def.callback = PlaceObject;

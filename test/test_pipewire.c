@@ -1557,6 +1557,7 @@ static void TestLoopbackClock(maudContext* context)
     maudStreamFormat format = {0};
     CHECK(maudStream_GetFormat(context, tone, &format) == maud_success, "its format");
     onset.toneFrom = format.sampleRate / 2;
+    onset.level = 0.5f;
     def.direction = maud_directionLoopback;
     def.callback = LoopbackOnsetHear;
     maudStreamId loop = {0, 0};

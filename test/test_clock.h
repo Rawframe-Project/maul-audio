@@ -375,6 +375,8 @@ typedef struct LoopbackOnset
     // The output's frame the tone starts at, set before either stream
     // starts.
     uint64_t toneFrom;
+    // The tone's level, set with it.
+    float level;
     // The loopback's 1 kHz part of each millisecond of its frames, as the
     // sums of its products with a cosine and a sine.
     float inPhase[LOOPBACK_ONSET_BINS];
@@ -383,7 +385,7 @@ typedef struct LoopbackOnset
     _Atomic(uint64_t) heardFrames;
 } LoopbackOnset;
 
-// The output's callback: silence before toneFrom, a 1 kHz tone at 0.5
+// The output's callback: silence before toneFrom, a 1 kHz tone at level
 // from it.
 static inline void LoopbackOnsetPlay(const maudStreamBlock* block, void* user)
 {
@@ -397,7 +399,7 @@ static inline void LoopbackOnsetPlay(const maudStreamBlock* block, void* user)
             continue;
         }
         double t = (double)(frame - onset->toneFrom) / (double)block->sampleRate;
-        float sample = (float)(0.5 * cos(6.283185307179586 * 1000.0 * t));
+        float sample = onset->level * (float)cos(6.283185307179586 * 1000.0 * t);
         for (uint32_t c = 0; c < channels; ++c)
         {
             block->output[i * channels + c] = sample;
@@ -444,8 +446,8 @@ static inline int CompareFloats(const void* a, const void* b)
 // level: the median 1 kHz level of the last quarter of its milliseconds.
 // The start is the first of five milliseconds in a row above half that
 // level, taken at its middle, half a millisecond at most from the start.
-// False when no such millisecond came, or the level is under 0.001 (a
-// muted endpoint).
+// False when no such millisecond came, or the level is under a 500th of
+// what the output played (a muted endpoint).
 static inline bool LoopbackOnsetFind(const LoopbackOnset* onset, uint32_t rate, uint64_t frames,
                                      double* frameOut, double* levelOut)
 {
@@ -471,7 +473,7 @@ static inline bool LoopbackOnsetFind(const LoopbackOnset* onset, uint32_t rate, 
     qsort(sorted, quarter, sizeof(float), CompareFloats);
     float level = sorted[quarter / 2];
     *levelOut = (double)level;
-    if (level < 0.001f)
+    if (level < onset->level / 500.0f)
     {
         return false;
     }
@@ -576,7 +578,7 @@ static inline bool LoopbackClockOffset(maudContext* context, maudStreamId output
     uint64_t frames = atomic_load_explicit(&onset->heardFrames, memory_order_acquire);
     if (!LoopbackOnsetFind(onset, format.sampleRate, frames, &at, &level))
     {
-        printf("loopback clock: no tone placed (its level %.4f); latencies %.1f ms (output), "
+        printf("loopback clock: no tone placed (its level %.5f); latencies %.1f ms (output), "
                "%.1f ms (loopback)\n",
                level, (double)outputLatency / 1e6, (double)loopbackLatency / 1e6);
         return true;
@@ -585,7 +587,7 @@ static inline bool LoopbackClockOffset(maudContext* context, maudStreamId output
     *heardOut = true;
     *offsetOut = heard - played;
     printf("loopback clock: the tone starts %+.2f ms off the output's time by the loopback's, at "
-           "level %.3f; latencies %.1f ms (output), %.1f ms (loopback)\n",
+           "level %.5f; latencies %.1f ms (output), %.1f ms (loopback)\n",
            (double)*offsetOut / 1e6, level, (double)outputLatency / 1e6,
            (double)loopbackLatency / 1e6);
     return true;
