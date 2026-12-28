@@ -618,8 +618,8 @@ static void TestLoopback(maudContext* context)
 // endpoint's output streams do (stream.h). Windows hands a loopback the
 // mix about 10 ms before the endpoint plays it, so there its latency is
 // negative. A muted endpoint gives the loopback no tone to place, and is
-// not checked. Under Wine, whose two clocks lie 14 to 19 ms apart, the
-// distance is only printed.
+// not checked. Wine's two clocks lie 14 to 19 ms apart, so there the bound
+// is 30 ms.
 static void TestLoopbackClock(maudContext* context)
 {
     const char* loopSwitch = getenv("MAUD_WASAPI_LOOPBACK");
@@ -649,8 +649,9 @@ static void TestLoopbackClock(maudContext* context)
     int64_t offset = 0;
     CHECK(LoopbackClockOffset(context, tone, loop, &onset, Pause, &heard, &offset),
           "both clocks run");
-    CHECK(!heard || UnderWine() || (offset > -10000000 && offset < 10000000),
-          "the loopback's clock places the tone's start within 10 ms of the output's");
+    int64_t bound = UnderWine() ? 30000000 : 10000000;
+    CHECK(!heard || (offset > -bound && offset < bound),
+          "the loopback's clock places the tone's start as the output's does");
 }
 
 // A callback that stalls leaves the engine's buffer empty while the
