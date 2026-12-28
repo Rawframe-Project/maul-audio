@@ -6,12 +6,14 @@
 // number of seconds (the first argument, 60 by default). After it,
 // "capture" also captures from the default input and prints, about each
 // second, the frames captured, their rate over the time measured, and
-// their peak, and "--device <key>" plays
-// on the output with that key instead of following the default. It is
-// the host the
-// device checklist (docs/operations/device-checklist.md) runs while devices are
-// plugged in and out, defaults changed and the audio service
-// restarted. On the web it runs ten minutes with the capture, from the
+// their peak; "--device <key>" plays on the output with that key instead
+// of following the default; "--exclusive" takes that output, or the one
+// that is the default, for itself alone; and "--ole", on Windows, calls
+// OleInitialize first, as a window with drag and drop does, and handles
+// the thread's messages between its steps. It is the host the device
+// checklist (docs/operations/device-checklist.md) runs while devices are
+// plugged in and out, defaults changed and the audio service restarted.
+// On the web it runs ten minutes with the capture, from the
 // first click on the page, which lets the browser start the sound.
 
 #define _POSIX_C_SOURCE 200809L
@@ -34,10 +36,28 @@
 #include <emscripten/eventloop.h>
 #elif defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
+#include <ole2.h>
 #include <windows.h>
+// Whether main called OleInitialize, so that this thread has messages.
+static bool s_ole;
+
 static void Pause(int milliseconds)
 {
-    Sleep((DWORD)milliseconds);
+    ULONGLONG until = GetTickCount64() + (ULONGLONG)milliseconds;
+    for (ULONGLONG now = GetTickCount64(); s_ole && now < until; now = GetTickCount64())
+    {
+        (void)MsgWaitForMultipleObjects(0, nullptr, FALSE, (DWORD)(until - now), QS_ALLINPUT);
+        MSG message;
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
+        {
+            (void)TranslateMessage(&message);
+            (void)DispatchMessageW(&message);
+        }
+    }
+    if (!s_ole)
+    {
+        Sleep((DWORD)milliseconds);
+    }
 }
 #else
 #include <time.h>
@@ -294,12 +314,13 @@ EM_JS(void, ListenForClicks, (void),
 
 // Opens and starts a stream on device, or with the null id on the
 // default device of its direction.
-static maudResult Open(maudDirection direction, maudDeviceId device, maudStreamFunction* callback,
-                       maudStreamId* out)
+static maudResult Open(maudDirection direction, maudDeviceId device, maudShareMode share,
+                       maudStreamFunction* callback, maudStreamId* out)
 {
     maudStreamDef def = maudDefaultStreamDef();
     def.direction = direction;
     def.device = device;
+    def.share = share;
     def.callback = callback;
     maudResult result = maudCreateStream(s_context, &def, out);
     return result == maud_success ? maudStream_Start(s_context, *out) : result;
@@ -315,6 +336,8 @@ int main(int argc, char** argv)
 #else
     int seconds = argc > 1 ? atoi(argv[1]) : 60;
     bool capture = false;
+    bool ole = false;
+    maudShareMode share = maud_shareShared;
     const char* key = nullptr;
     for (int i = 2; i < argc; ++i)
     {
@@ -322,15 +345,33 @@ int main(int argc, char** argv)
         {
             capture = true;
         }
+        else if (strcmp(argv[i], "--exclusive") == 0)
+        {
+            share = maud_shareExclusive;
+        }
+        else if (strcmp(argv[i], "--ole") == 0)
+        {
+            ole = true;
+        }
         else if (strcmp(argv[i], "--device") == 0 && i + 1 < argc)
         {
             key = argv[++i];
         }
         else
         {
-            fprintf(stderr, "usage: sample_devices [seconds] [capture] [--device <key>]\n");
+            fprintf(stderr, "usage: sample_devices [seconds] [capture] [--device <key>] "
+                            "[--exclusive] [--ole]\n");
             return 2;
         }
+    }
+#if defined(_WIN32)
+    s_ole = ole && SUCCEEDED(OleInitialize(nullptr));
+    ole = ole && !s_ole;
+#endif
+    if (ole)
+    {
+        fprintf(stderr, "--ole: OleInitialize failed, or this is not Windows\n");
+        return 2;
     }
 #endif
     maudContextDef def = maudDefaultContextDef();
@@ -349,16 +390,24 @@ int main(int argc, char** argv)
         (void)maudDestroyContext(s_context);
         return 1;
     }
+    // Exclusive use needs a named device.
+    if (share == maud_shareExclusive && output.index1 == 0)
+    {
+        (void)maudContext_GetDefaultDevice(s_context, maud_directionOutput, maud_roleGeneral,
+                                           &output);
+    }
+#else
+    maudShareMode share = maud_shareShared;
 #endif
-    result = Open(maud_directionOutput, output, Tone, &s_stream);
+    result = Open(maud_directionOutput, output, share, Tone, &s_stream);
     if (result != maud_success)
     {
         fprintf(stderr, "no stream: %s\n", maudGetResultName(result));
         (void)maudDestroyContext(s_context);
         return 1;
     }
-    if (capture && (result = Open(maud_directionInput, (maudDeviceId){0, 0}, Capture,
-                                  &s_capture)) != maud_success)
+    if (capture && (result = Open(maud_directionInput, (maudDeviceId){0, 0}, maud_shareShared,
+                                  Capture, &s_capture)) != maud_success)
     {
         fprintf(stderr, "no capture: %s\n", maudGetResultName(result));
         s_capture = (maudStreamId){0, 0};
@@ -367,7 +416,9 @@ int main(int argc, char** argv)
     s_end = s_start + (int64_t)seconds * 1000000000;
     s_lastReport = s_start;
     printf("Playing a tone on %s%s for %d s.\n",
-           output.index1 != 0 ? "the output asked for" : "the default output",
+           share == maud_shareExclusive ? "one output, exclusively"
+           : output.index1 != 0         ? "the output asked for"
+                                        : "the default output",
            s_capture.index1 != 0 ? " and capturing the default input" : "", seconds);
 #if defined(__EMSCRIPTEN__)
     printf("Click the page to let the browser start the sound.\n");
@@ -379,6 +430,12 @@ int main(int argc, char** argv)
         Pause(50);
     }
     Finish();
+#if defined(_WIN32)
+    if (s_ole)
+    {
+        OleUninitialize();
+    }
+#endif
 #endif
     return 0;
 }
