@@ -1,19 +1,81 @@
-# Maul Audio
+<h1 align="center">Maul Audio</h1>
 
-Audio devices and spatial sound in C, for games, tools and voice applications, with no dependencies beyond each platform's own audio API.
+<p align="center"><b>Spatial sound and audio devices in C.</b><br>
+Hear where a sound is, through walls and around corners, on any output that is plugged in.<br>
+No dependencies beyond the platform's own audio API. MIT.</p>
 
-[![CI](https://github.com/Rawframe-Project/maul-audio/actions/workflows/ci.yml/badge.svg)](https://github.com/Rawframe-Project/maul-audio/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/github/license/Rawframe-Project/maul-audio)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/Rawframe-Project/maul-audio)](https://github.com/Rawframe-Project/maul-audio/releases)
+<p align="center">
+<a href="https://github.com/Rawframe-Project/maul-audio/actions/workflows/ci.yml"><img src="https://github.com/Rawframe-Project/maul-audio/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/Rawframe-Project/maul-audio/releases"><img src="https://img.shields.io/github/v/release/Rawframe-Project/maul-audio?color=ff7a1a" alt="Release"></a>
+<a href="LICENSE"><img src="https://img.shields.io/github/license/Rawframe-Project/maul-audio?color=565d65" alt="License: MIT"></a>
+</p>
 
-A program that makes sound has to find the output, play to it without dropouts, follow the user when they plug in headphones, and survive the sound server restarting. A game also wants its sources placed around the listener, muffled behind walls, and ringing in the room they are in. Maul Audio does both, in two parts a program can use apart:
+<p align="center"><img src="docs/media/ears.webp" width="100%" alt="A loudspeaker circles a dummy head. Beside them, two lines show what each ear gets: the click reaches the near ear earlier and louder, and the lines trade places as the loudspeaker passes to the other side. A number gives the lead of the near ear, up to 831 millionths of a second."></p>
 
-- **Device**: playback, capture, duplex and loopback streams on Linux (PipeWire, PulseAudio, ALSA), Windows, macOS, iOS, Android and the web; device lists and hotplug, following the default device, typed device loss, a stream clock for synchronization, the platform's voice processing and the library's own (voice detection, gain control, noise suppression, echo cancellation), and an offline backend for tests and rendering to memory.
-- **Spatial**: binaural rendering through HRTF sets, a third-order ambisonic bed, speaker panning and decoding, air absorption, directivity, occlusion and transmission, a parametric reverb, geometric reflections, paths around corners, and probe sets baked offline to the same bytes on every platform.
+<p align="center"><a href="docs/user/getting-started.md">Get started</a> · <a href="docs/user/spatial-audio.md">Spatial audio</a> · <a href="docs/user/devices-and-streams.md">Devices and streams</a> · <a href="https://rawframe-project.github.io/maul-audio/">Documentation</a></p>
 
-Both parts share two analyzers and an effect: a spectrum analyzer, for meters and anything else that follows a signal's bands; an offline analysis of a signal's loudness, onsets, tempo and beats, saved to the same bytes on every platform; and a pitch shifter that keeps duration and the stereo image.
+A click from a loudspeaker, as each ear hears it. The far ear gets it later and quieter, and that is how a listener with headphones knows where a sound is. Maul Audio computes both signals; the lines are what it gave for every place the loudspeaker stands. Blender drew the head and the loudspeaker.
 
-It owns no mixer, voices or decoders: the program mixes, and the library moves its frames to and from the device or renders the sources it is given. Nothing on the audio thread allocates, locks or waits.
+## What a wall takes away
+
+<img src="docs/media/wall.webp" width="100%" alt="A concrete slab rolls between a loudspeaker and a dummy head. While the path is clear, both ears get a strong click. With the concrete between them, both lines go almost flat and the numbers read 16 dB less, and 24 dB less above 4 kHz. Then the slab rolls back and the click returns.">
+
+The library traces the slab in its own scene and finds that it hides the loudspeaker, then the same click goes through with what the slab lets pass. It gets quieter, and the highs go first, so it sounds dull as well as far. How much a material lets through is the program's choice: here 30 % of the lows, 10 % of the mids and 2 % of the highs. The library can trace your level with its own ray tracer, or ask yours. Blender drew this scene too; the lines and the numbers come from the library's output.
+
+## See it move
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/room.webp" width="100%" alt="One clap in three rooms, drawn as bars that shrink as the sound dies away. In a closet it is gone after 0.2 seconds, in a living room after 0.5, and in a church it rings for 3.6 seconds."><br><b>Rooms.</b> Rays through the room's shape and materials find how long it rings, and the reverb plays it.</td>
+<td width="50%"><img src="docs/media/plug.webp" width="100%" alt="A list of three outputs. A stream plays on the laptop speakers. Headphones are plugged in and the stream moves to them. They are pulled out and it moves back."><br><b>Devices.</b> A stream follows the user to the headphones they plug in, and back.</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/media/voice.webp" width="100%" alt="A microphone signal of a voice in steady noise, and below it the same signal after the noise suppressor. In the pauses the level drops from 29 to 46 dB below full scale, and the words stay."><br><b>Voice.</b> Noise goes down and the words stay. Echo cancellation and gain control are there too.</td>
+<td width="50%"><img src="docs/media/beats.webp" width="100%" alt="A drum loop scrolls past a line. A mark stands on every beat the library found, and a square lights up with each one. The tempo reads 111.8 beats per minute."><br><b>Beats.</b> Tempo, beats and loudness of a whole track, measured ahead of time.</td>
+</tr>
+</table>
+
+Maul Audio computed what these four and the curves below show, and small scripts drew it. The outputs in the second one are made up, on the library's offline backend.
+
+## How a direction sounds
+
+<img src="docs/media/direction.svg" width="100%" alt="Two curves by direction, once around the head. The right ear gets the sound up to 831 microseconds before the left when it comes from the right, and as much after when it comes from the left. It is up to 14 dB louder on its own side.">
+
+Measured from the rendered signals, once around the head at 0.6 m: the far ear is up to 0.8 milliseconds behind and up to 14 dB quieter. The set of ear responses that ships with the library is a Neumann KU 100 dummy head from the SADIE II database, and `tools/sofa_to_maudhrtf.py` makes one from any SOFA file.
+
+```c
+maudBinauralDef def = maudDefaultBinauralDef();
+def.hrtf = hrtf;                                           // the ear responses, loaded once
+maudBinaural* effect = NULL;
+maudResult result = maudCreateBinaural(&def, &effect);
+
+maudBinauralParams params = {{2.0f, 0.0f, -1.0f}, 0.5f};   // 2 m right, 1 m ahead; its gain
+float* ears[2] = {left, right};
+if (result == maud_success)
+{
+    result = maudBinaural_Process(effect, &params, mono, ears, 480);   // 10 ms at 48 kHz
+}
+```
+
+## Two parts, used apart
+
+**Spatial** places sounds for headphones or speakers:
+
+- Binaural rendering, a third-order ambisonic bed for many sources, speaker panning and decoding.
+- Walls that muffle, air that absorbs, sources that point somewhere, and a parametric reverb.
+- Reflections and paths around corners from the program's own geometry, or from the library's ray tracer.
+- Probe sets baked ahead of time, the same bytes on every platform.
+
+**Device** talks to the hardware:
+
+- Playback, capture, duplex and loopback streams on Linux (PipeWire, PulseAudio, ALSA), Windows, macOS, iOS, Android and the web.
+- Device lists and hotplug: a stream follows the user to the headphones they plug in, and a lost device is reported with its reason.
+- Voice: echo cancellation, noise suppression, gain control and voice detection, the platform's or the library's own.
+- An offline backend that plays to memory, for tests, servers and files.
+
+Both share a spectrum analyzer, an offline analysis of loudness, onsets, tempo and beats, and a pitch shifter that keeps the duration.
+
+## What it costs
 
 | Work | Time | One core in real time |
 |---|---|---|
@@ -26,18 +88,15 @@ It owns no mixer, voices or decoders: the program mixes, and the library moves i
 | Noise suppression, mono (16 kHz, 48 kHz) | 4.9, 11.7 us | |
 | Echo cancellation, mono (16 kHz, 48 kHz) | 19.2, 60 us | |
 
-Per 10 ms of 48 kHz audio on one core of an AMD Ryzen 9 5900X (Linux, Clang 20, Release).
+Per 10 ms of 48 kHz audio on one core of an AMD Ryzen 9 5900X (Linux, Clang 20, Release), measured by the project.
 
 ## Quick start
 
-It builds with CMake 3.25 or newer and GCC 14 or newer, Clang 19 or newer, or Apple Clang. Ubuntu 24.04's default compiler is GCC 13, which the build refuses, so there install GCC 14, with Git and CMake, and tell CMake to use it:
+You need CMake 3.25 and a C23 compiler: GCC 14, Clang 19 or newer, Apple Clang, or `clang-cl` on Windows. Your own code can be C17 or C++17. Linux also needs pkg-config and the headers of the three sound systems; each is opened only when the program runs, so a machine may lack any of them:
 
 ```sh
-sudo apt install git cmake gcc-14 pkg-config libpipewire-0.3-dev libasound2-dev libpulse-dev
-export CC=gcc-14
+sudo apt install pkg-config libpipewire-0.3-dev libasound2-dev libpulse-dev
 ```
-
-Then, on Linux and macOS:
 
 ```sh
 git clone https://github.com/Rawframe-Project/maul-audio.git
@@ -45,44 +104,38 @@ cd maul-audio
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ./build/sample_binaural data/hrtf/sadie2-ku100-48k.maudhrtf circle.wav
-./build/sample_devices 10
+cmake --install build --prefix /path/to/prefix
 ```
 
-`sample_binaural` renders a source circling the listener to a WAV file; `sample_devices` lists the devices and plays a tone for ten seconds. On a machine without a sound device, `sample_devices` exits 1 and names the cause, such as `no stream: maud_errorPlatform`. On Linux the build also needs pkg-config and the development headers of PipeWire, ALSA and PulseAudio, which the apt line above installs.
+`circle.wav` is a source going around the listener: put headphones on. `./build/sample_devices 10` lists the devices and plays a quiet tone for ten seconds.
 
-A `build/` that GCC 13 already configured keeps that compiler and fails again ("GCC 14 or newer is required"). Remove it and configure again, with `CC` exported as above, then carry on with the rest of the block from `cmake --build build`:
+On Windows, add `-T ClangCL` to the first `cmake` line and `--config Release` to the other two. Visual Studio needs its component "C++ Clang tools for Windows" for that.
 
-```sh
-rm -rf build && cmake -B build -DCMAKE_BUILD_TYPE=Release
-```
-
-On Windows the library builds with `clang-cl`, and on the web with Emscripten; [Platforms](docs/user/platforms.md) lists what each needs.
-
-Install with `cmake --install build --prefix <prefix>` and use it from CMake:
+On Ubuntu 24.04, whose default compiler is older, install `gcc-14` and add `-DCMAKE_C_COMPILER=gcc-14` to the first `cmake` line, in a fresh build directory. Then, in your project:
 
 ```cmake
 find_package(maul-audio REQUIRED CONFIG)
 target_link_libraries(app PRIVATE maul-audio::maul-audio)
 ```
 
-or through pkg-config as `maul-audio`. [Getting started](docs/user/getting-started.md) covers the build options and the model the API follows.
+`pkg-config maul-audio` works too. [Platforms](docs/user/platforms.md) lists what each platform needs.
 
-## Platforms
+## What to know first
 
-Linux, Windows 10 and later, macOS, iOS, Android 11 and later, and browsers through Emscripten, with GCC 14 or Clang 19 and newer (`clang-cl` on Windows). The public headers are C17 and C++17, so any C or C++ program can include them. CI builds and tests every platform; [Platforms](docs/user/platforms.md) lists what each one needs.
+- **Below 1.0.** A minor release may change the API; the [changelog](CHANGELOG.md) says which.
+- **It has no mixer, voices or decoders.** The program mixes. The library moves its frames to and from the device, or renders the sources it is given.
+- **The audio thread stays free.** Nothing on it allocates, locks or waits.
+- **Repeatable, with a limit.** The same inputs give the same samples on one platform and build. Across platforms, rendered sound agrees within a small tolerance, while baked data and offline analysis are the same bytes everywhere.
 
-## Documentation
+## Learn more
 
-- [The documentation site](https://rawframe-project.github.io/maul-audio/), with the API reference generated from the headers.
-- [User documentation](docs/README.md): one page per part of the library.
-- [How it works](docs/internals/overview.md) and [how to develop it](docs/operations/development.md).
-- [Changelog](CHANGELOG.md).
+[Spatial audio](docs/user/spatial-audio.md) · [Environments](docs/user/environments.md) · [Devices and streams](docs/user/devices-and-streams.md) · [Voice processing](docs/user/voice-processing.md) · [Analysis](docs/user/analysis.md) · [Pitch shifting](docs/user/pitch-shifting.md) · [Offline rendering](docs/user/offline-rendering.md) · [All pages](docs/README.md)
 
-Maul Audio belongs to the Maul family of standalone C libraries, which share one set of conventions.
+Maul Audio is one of the Maul libraries, standalone C libraries that share one set of conventions.
 
 ## Contributing
 
-Issues are welcome. Pull requests are accepted for issues a maintainer has approved; see [CONTRIBUTING.md](https://github.com/Rawframe-Project/.github/blob/main/CONTRIBUTING.md). The project is developed with AI coding agents, directed and reviewed by its maintainers; outside contributions follow the [AI policy](https://github.com/Rawframe-Project/.github/blob/main/AI_POLICY.md).
+Bug reports and questions are welcome. Pull requests are accepted for issues a maintainer has approved; see [CONTRIBUTING.md](https://github.com/Rawframe-Project/.github/blob/main/CONTRIBUTING.md). Maul Audio is developed with AI coding agents, directed and reviewed by its maintainers; outside contributions follow the [AI policy](https://github.com/Rawframe-Project/.github/blob/main/AI_POLICY.md).
 
 ## License
 
@@ -97,4 +150,4 @@ Maul Audio is under the [MIT license](LICENSE). Some of its source files are alt
 
 If you pass the library on, as source or inside a program, pass on `LICENSE` and the texts in [LICENSES/](LICENSES) with it. An installed package has them all in `share/licenses/maul-audio/`.
 
-The default HRTF set in `data/hrtf/` is made from the SADIE II database (University of York) under the Apache License 2.0; `data/hrtf/sadie2-ku100.notice.txt` carries its notice. `tools/sofa_to_maudhrtf.py` and `tools/near_field_table.py` use numpy and h5py (BSD 3-Clause); nothing outside the platform's own libraries is linked into the library.
+The default set of ear responses in `data/hrtf/` is made from the SADIE II database (University of York) under the Apache License 2.0; `data/hrtf/sadie2-ku100.notice.txt` carries its notice. `tools/sofa_to_maudhrtf.py` and `tools/near_field_table.py` use numpy and h5py (BSD 3-Clause); nothing outside the platform's own libraries is linked into the library.
