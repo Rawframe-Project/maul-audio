@@ -2,12 +2,12 @@
 // Copyright (c) 2026 Sirac Ozmen
 //
 // The CoreAudio backend's context and devices. Devices are the HAL's
-// devices that are not hidden, one per direction with channels on it,
-// keyed by UID. The HAL reports changes to the device list and the
-// defaults through a listener block on a queue the context owns; the
-// block raises a flag and the drain lists devices and defaults again.
-// After the audio server restarts, the drain also adds its listeners
-// again and opens every stream's unit again.
+// devices that are neither hidden nor a voice-processing unit's own, one
+// per direction with channels on it, keyed by UID. The HAL reports
+// changes to the device list and the defaults through a listener block on
+// a queue the context owns; the block raises a flag and the drain lists
+// devices and defaults again. After the audio server restarts, the drain
+// also adds its listeners again and opens every stream's unit again.
 
 #include "allocator.h"
 #include "backend.h"
@@ -156,9 +156,20 @@ MAUD_NODISCARD static bool Hidden(AudioObjectID object)
            hidden != 0;
 }
 
+// Whether the UID is that of the aggregate device a voice-processing unit
+// makes for itself, which the HAL lists while the unit exists. Apple
+// documents no name for it; WebKit and Firefox go by this one too. Not
+// every private aggregate device goes: the program may have made one.
+MAUD_NODISCARD static bool IsVoiceUnitDevice(const char* uid)
+{
+    static const char prefix[] = "VPAUAggregateAudioDevice";
+    return strncmp(uid, prefix, sizeof(prefix) - 1) == 0;
+}
+
 // Describes one direction of a device into endpoint and spec; false
-// when the device has no channels that way, or no UID or one past the
-// text limit, so that it takes no place in the scan.
+// when the device has no channels that way, no UID or one past the
+// text limit, or is a voice-processing unit's own, so that it takes no
+// place in the scan.
 MAUD_NODISCARD static bool Describe(maudCoreAudio* coreaudio, AudioObjectID object,
                                     maudDirection direction, maudCoreAudioEndpoint* endpoint,
                                     maudDeviceSpec* spec)
@@ -169,7 +180,7 @@ MAUD_NODISCARD static bool Describe(maudCoreAudio* coreaudio, AudioObjectID obje
     uint32_t channels = ChannelsIn(coreaudio, object, scope);
     if (channels == 0 ||
         !ReadText(object, kAudioDevicePropertyDeviceUID, endpoint->key, sizeof(endpoint->key)) ||
-        !maudKeyFits(coreaudio->context, strlen(endpoint->key)))
+        !maudKeyFits(coreaudio->context, strlen(endpoint->key)) || IsVoiceUnitDevice(endpoint->key))
     {
         return false;
     }

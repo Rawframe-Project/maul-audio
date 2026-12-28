@@ -1069,6 +1069,73 @@ static void PlayTone(const maudStreamBlock* block, void* user)
     atomic_fetch_add(&tone->count, 1);
 }
 
+// What the UID of the device a voice-processing unit makes for itself
+// begins with.
+#define VOICE_UNIT_UID "VPAUAggregateAudioDevice"
+
+// Whether the HAL has a device of a voice-processing unit's.
+static bool HalHasVoiceUnitDevice(void)
+{
+    AudioObjectPropertyAddress address = {kAudioHardwarePropertyDevices,
+                                          kAudioObjectPropertyScopeGlobal, 0};
+    AudioObjectID objects[64];
+    UInt32 size = sizeof(objects);
+    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &address, 0, nullptr, &size,
+                                   objects) != noErr)
+    {
+        return false;
+    }
+    bool found = false;
+    for (UInt32 i = 0; i < size / sizeof(objects[0]); ++i)
+    {
+        AudioObjectPropertyAddress key = {kAudioDevicePropertyDeviceUID,
+                                          kAudioObjectPropertyScopeGlobal, 0};
+        CFStringRef uid = nullptr;
+        UInt32 bytes = sizeof(uid);
+        if (AudioObjectGetPropertyData(objects[i], &key, 0, nullptr, &bytes, (void*)&uid) ==
+                noErr &&
+            uid != nullptr)
+        {
+            found = found || CFStringHasPrefix(uid, CFSTR(VOICE_UNIT_UID));
+            CFRelease(uid);
+        }
+    }
+    return found;
+}
+
+// Whether the context lists such a device, in either direction.
+static bool ListsVoiceUnitDevice(const maudContext* context)
+{
+    bool listed = false;
+    for (int input = 0; input < 2; ++input)
+    {
+        maudDeviceId ids[32];
+        uint32_t count = 0;
+        CHECK(maudContext_GetDevices(context, input ? maud_directionInput : maud_directionOutput,
+                                     ids, 32, &count) == maud_success,
+              "list");
+        for (uint32_t i = 0; i < count && i < 32; ++i)
+        {
+            char key[128] = {0};
+            size_t length = 0;
+            listed = listed || (maudDevice_GetKey(context, ids[i], key, sizeof(key) - 1, &length) ==
+                                    maud_success &&
+                                strncmp(key, VOICE_UNIT_UID, strlen(VOICE_UNIT_UID)) == 0);
+        }
+    }
+    return listed;
+}
+
+// The inputs the context lists.
+static uint32_t InputCount(const maudContext* context)
+{
+    uint32_t count = 0;
+    maudDeviceId ids[32];
+    CHECK(maudContext_GetDevices(context, maud_directionInput, ids, 32, &count) == maud_success,
+          "the inputs");
+    return count;
+}
+
 // Runs a duplex stream on BlackHole and returns the level of what it heard
 // over a second (the root mean square), or -1: from half a second in, or,
 // voiced, from two, once the unit has learned the echo.
@@ -1087,10 +1154,14 @@ static double HeardLevel(maudContext* context, maudVoiceProcessing voice,
     maudStreamId stream = {0, 0};
     CHECK(maudCreateStream(context, &def, &stream) == maud_success, "create a duplex");
     CHECK(maudStream_Start(context, stream) == maud_success, "start it");
-    // Not drained: the voice unit's own device would come into the list,
-    // where the next check would take it for a second microphone.
     unsigned enough = (unsigned)((tone.from + tone.span) / def.periodFrames) + 1;
-    POLL_UNTIL(10000, "the duplex to hear its second", (void)0, atomic_load(&tone.count) >= enough);
+    POLL_UNTIL(10000, "the duplex to hear its second", Drain(context),
+               atomic_load(&tone.count) >= enough);
+    if (voice != maud_voiceNone)
+    {
+        CHECK(HalHasVoiceUnitDevice(), "the voice unit made a device of its own");
+        CHECK(!ListsVoiceUnitDevice(context), "which is in no list");
+    }
     CHECK(maudStream_GetStatus(context, stream, statusOut) == maud_success, "its status");
     CHECK(Destroy(context, stream), "destroy it");
     CHECK(tone.wild == 0, "every input sample is a sample");
@@ -1202,6 +1273,8 @@ static void TestVoice(maudContext* context)
 {
     maudStreamStatus plain = {0};
     maudStreamStatus voiced = {0};
+    Drain(context);
+    uint32_t inputs = InputCount(context);
     double open = HeardLevel(context, maud_voiceNone, &plain);
     double processed = HeardLevel(
         context, maud_voiceEchoCancellation | maud_voiceNoiseSuppression | maud_voiceGainControl,
@@ -1217,6 +1290,10 @@ static void TestVoice(maudContext* context)
           "the voiced one reports echo cancellation and noise suppression");
     CHECK((voiced.voiceActive & maud_voiceGainControl) != 0, "and the gain control it asked for");
     CHECK(voiced.drift == maud_driftNone, "on the unit's one clock");
+    // On a virtual machine the unit brings a second input of the machine's
+    // along, which goes with it.
+    POLL_UNTIL(5000, "the inputs there were", Drain(context), InputCount(context) == inputs);
+    CHECK(InputCount(context) == inputs, "the inputs are as before the voiced stream");
     if (s_required)
     {
         TestVoiceApart(context);
