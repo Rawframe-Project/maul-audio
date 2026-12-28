@@ -5,6 +5,17 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and every file format.
 
+## [0.12.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.11.0...v0.12.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **stream:** `maudCreateStream` no longer returns `maud_errorPlatform` when the platform does not open the stream on its device now: another program holds it, the audio service does not answer, or, on Windows and on Android without the Java handles, the microphone is not allowed. It makes the stream, suspended with `maud_suspendPlatform`. A program that acted on that error, by taking another device, by playing shared instead of exclusively or by telling its user, now reads `maudStream_GetStatus` after creating the stream and, if it does not want to wait, destroys it. And a stream that is opened again (moved, lost, or started on PulseAudio after its connection was lost) plays from a later drain than the one that began it, so a program must go on draining the notifications, once a frame, or the stream stays silent.
+
+### Added
+
+* **stream:** keep a stream its device refuses for now ([#477](https://github.com/Rawframe-Project/maul-audio/issues/477)) ([c36ede7](https://github.com/Rawframe-Project/maul-audio/commit/c36ede711f7f7f9ad8081eb9eb904b101e83ff04))
+
 ## [0.11.0](https://github.com/Rawframe-Project/maul-audio/compare/v0.10.0...v0.11.0) (2026-12-27)
 
 0.11.0 is the first release to credit the code that follows other projects and to carry their licenses, in `LICENSES/`: SpeexDSP, WebRTC, Steam Audio, Google's Spherical Harmonics and Resonance Audio, libebur128, librosa, Cephes and fdlibm. If you ship the library, any release of it, ship those texts too. It also removes an internal function that followed *Numerical Recipes*, whose code may not be redistributed, and which every earlier release contains: move to 0.11.0 ([#474](https://github.com/Rawframe-Project/maul-audio/issues/474)).
